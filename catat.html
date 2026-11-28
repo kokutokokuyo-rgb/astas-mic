@@ -34,6 +34,8 @@
 
   var TAIL =
     "$('splash').style.display='none';\n" +
+    "(function(){var P=window.parent;if(P!==window&&P.astasStop){var b=$('stop');if(b)b.onclick=function(){P.astasStop();setState('idle');};}})();\n" +
+    "(function(){var o=speak;speak=function(t){var P=window.parent;if(P!==window&&P.astasSpeak&&$('spk').checked){setState('speaking');return P.astasSpeak(t).then(function(){});}return o(t);};})();\n" +
     "window.astasVoice=function(t){const s=String(t).toLowerCase();\n" +
     " if(/^(catat|catatan|mencatat)$/.test(s)){show('chat');const m='Silakan sebutkan yang ingin dicatat, misalnya: catat pakan kolam 1 sebanyak 2 kilogram.';add(m,'b');speak(m);return;}\n" +
     " if(/^(buka |tampilkan )?dashboard/.test(s)){show('dash');return;}\n" +
