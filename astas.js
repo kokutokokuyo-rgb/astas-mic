@@ -1,7 +1,7 @@
 if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catch(function(){}); }
 /* ===== SHIM: menggantikan google.script.run agar app bisa jalan di GitHub Pages ===== */
 (function(){
-  var EXEC_URL = 'https://script.google.com/macros/s/AKfycbxiywEW0OFsOvtyD_fTs-kB22wZXvBH8aCOkVWcZ7vLiyZsSZmq50rly4wGwc7POYgYUA/exec';
+  var EXEC_URL = 'PASTE_LINK_EXEC_DISINI';
   try{ if(!/^https:\/\/script\.google\.com\/.+\/exec$/.test(EXEC_URL)) EXEC_URL = localStorage.getItem('sff_exec') || ''; }catch(e){}
   if(!/^https:\/\/script\.google\.com\/.+\/exec$/.test(EXEC_URL)){
     EXEC_URL = (prompt('Tempel link aplikasi (berakhiran /exec):') || '').trim();
@@ -74,14 +74,56 @@ if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catc
   };
   const tell = t => {
     if(pollT && !shell) return; /* mode pairing HP: suara dimatikan agar tidak terdengar mic */
-    try{
-      speechSynthesis.cancel(); micMsg(true);
-      const u = new SpeechSynthesisUtterance(clean(t)); u.lang = 'id-ID';
-      u.onend = u.onerror = () => micMsg(false);
-      speechSynthesis.speak(u);
-    }catch(e){ micMsg(false); }
+    window.astasSpeak(t);
   };
   const say = t => { status(t); tell(t); };
+  /* ===== SUARA TERPADU: satu cara memilih suara dan satu pengaturan tempo/nada untuk semua bagian aplikasi ===== */
+  function pickVoice(){
+    const vs = speechSynthesis.getVoices().filter(v => /^(id|in)[-_]/i.test(v.lang || ''));
+    if(!vs.length) return null;
+    let saved = ''; try{ saved = localStorage.getItem('astasVoice') || ''; }catch(e){}
+    const mine = vs.find(v => v.name === saved); if(mine) return mine;
+    const score = v => (/google/i.test(v.name) ? 4 : 0) + (/natural|neural|online|network/i.test(v.name) || v.localService === false ? 3 : 0) + (/indonesia|bahasa/i.test(v.name) ? 1 : 0) - (/espeak|compact|rhvoice/i.test(v.name) ? 5 : 0);
+    return vs.slice().sort((a, b) => score(b) - score(a))[0];
+  }
+  function pecah(t){
+    const parts = clean(String(t)).match(/[^.!?;:]+[.!?;:]*/g) || [clean(String(t))], out = []; let cur = '';
+    parts.forEach(p => { if(cur && (cur + p).length > 170){ out.push(cur.trim()); cur = p; } else cur += p; });
+    if(cur.trim()) out.push(cur.trim());
+    return out;
+  }
+  window.astasVoiceName = () => { const v = ('speechSynthesis' in window) ? pickVoice() : null; return v ? v.name + ' (' + v.lang + ')' : 'bawaan perangkat'; };
+  let gen = 0; window.__speaking = false;
+  window.astasStop = function(){
+    gen++; window.__speaking = false;
+    try{ speechSynthesis.cancel(); }catch(e){}
+    const btn = document.getElementById('listen-btn'); if(btn) btn.classList.remove('speaking');
+    micMsg(false);
+  };
+  window.astasSpeak = function(text, opt){
+    return new Promise(function(res){
+      if(!('speechSynthesis' in window) || !text){ res(); return; }
+      const my = ++gen, q = pecah(text), v = pickVoice(), btn = document.getElementById('listen-btn'); let done = false, i = 0;
+      const fin = () => { if(done) return; done = true; if(my === gen){ window.__speaking = false; micMsg(false); if(btn) btn.classList.remove('speaking'); } res(); };
+      try{ speechSynthesis.cancel(); }catch(e){}
+      window.__speaking = true; micMsg(true); if(btn && opt && opt.ui) btn.classList.add('speaking');
+      const next = () => {
+        if(my !== gen || i >= q.length){ fin(); return; }
+        const u = new SpeechSynthesisUtterance(q[i++]); u.lang = 'id-ID'; if(v) u.voice = v; u.rate = 1; u.pitch = 1;
+        u.onend = next; u.onerror = fin; speechSynthesis.speak(u);
+      };
+      setTimeout(fin, Math.max(15000, String(text).length * 130));
+      next();
+    });
+  };
+  /* Tombol DENGAR: tekan sekali untuk membaca, tekan lagi untuk berhenti */
+  (function(){
+    const bj = window.bacakanJawaban;
+    if(bj) window.bacakanJawaban = function(){ if(window.__speaking){ window.astasStop(); return; } return bj.apply(this, arguments); };
+  })();
+  window.speak = function(t){ if(t) window.astasSpeak(t, {ui:true}); };
+  if('speechSynthesis' in window){ try{ speechSynthesis.getVoices(); }catch(e){} }
+
   window.__astasSay = say;
 
   const TAB = [['home',/beranda|halaman utama|\bhome\b/],['hitung',/hitung|kalkulator/],['penyakit',/penyakit|diagnosa|diagnosis|gejala/],
@@ -434,6 +476,7 @@ if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catc
     if(!raw){ say('Ya, saya mendengarkan.'); return; }
     $('astas-in').value = raw;
     const t = fixT(N(raw));
+    if(/^(berhenti|stop|diam|cukup|hentikan)( suara| bicara)?$/.test(t)){ window.astasStop(); return; }
     const fbm = document.getElementById('astas-fb');
     if(fbm && !fbm.classList.contains('hidden')){
       if(/^(kirim|kirim masukan|simpan)$/.test(t)) astasFbSend();
@@ -627,10 +670,11 @@ if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catc
     '<div class="mc" style="text-align:center"><div style="color:#0f5c5c;display:grid;place-items:center">' + svg('fish').replace('<svg ', '<svg style="width:46px;height:46px" ') + '</div>' +
     '<div style="font-family:Bricolage Grotesque,Inter,sans-serif;font-weight:800;font-size:19px;color:#12201f;margin:8px 0 2px">Smart Fish Farmer</div>' +
     '<div style="font-weight:700;color:#0f766e;margin-bottom:12px">with ASTAS</div>' +
-    '<div style="font-size:13px;color:#5c6b69;line-height:1.7">Aplikasi hitung, diagnosa, dan pencatatan budidaya ikan air tawar dengan asisten suara.<br><b style="color:#12201f">Developed by ECOSYSTEM FISHERY\u00AE</b><br>Agribisnis Perikanan Air Tawar \u00B7 SMKN 1 Plosoklaten Kediri<br>Versi uji coba \u00B7 \u00A9 2026</div></div>' +
+    '<div style="font-size:13px;color:#5c6b69;line-height:1.7">Aplikasi hitung, diagnosa, dan pencatatan budidaya ikan air tawar dengan asisten suara.<br><b style="color:#12201f">Developed by ECOSYSTEM FISHERY\u00AE</b><br>Agribisnis Perikanan Air Tawar \u00B7 SMKN 1 Plosoklaten Kediri<br>Versi uji coba \u00B7 \u00A9 2026</div>' +
+    '<div style="margin-top:12px;font-size:12px;color:#5c6b69;line-height:1.6">Suara yang dipakai: <b id="ab-voice" style="color:#12201f"></b><br><button type="button" style="margin-top:6px;border:1px solid #c7d2fe;background:#eef2ff;color:#312e81;border-radius:999px;padding:6px 14px;font-weight:700;font-size:12px" onclick="astasSpeak(\'Halo, saya ASTAS. Ini contoh suara saya.\',{ui:true})">Uji suara</button></div></div>' +
     '<div class="mf"><button style="background:#0f5c5c" onclick="astasAbout(false);openTutorial()">PANDUAN</button><button style="background:#26373a" onclick="astasAbout(false);astasHelp(true)">SUARA</button><button style="background:#b45309" onclick="astasAbout(false);astasFb(true)">MASUKAN</button></div></div>';
   document.body.appendChild(ab);
-  window.astasAbout = function(open){ ab.classList.toggle('hidden', !open); };
+  window.astasAbout = function(open){ if(open){ var av = document.getElementById('ab-voice'); if(av) av.textContent = window.astasVoiceName ? astasVoiceName() : 'bawaan perangkat'; } ab.classList.toggle('hidden', !open); };
 
   /* --- Masukan pengguna, tur pertama kali, pemanasan server --- */
   var cid = function(){ var c = ''; try{ c = localStorage.getItem('sff_cid') || ''; if(!c){ c = Math.random().toString(36).slice(2, 12); localStorage.setItem('sff_cid', c); } }catch(e){ c = 'x'; } return c; };
