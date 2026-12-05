@@ -465,7 +465,7 @@ if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catc
   (function(){
     document.title = 'Smart Fish Farmer with ASTAS';
     const h1 = document.querySelector('.brand h1');
-    if(h1) h1.innerHTML = 'SMART FISH FARMER <span style="font-weight:600;opacity:.85;font-size:11px;letter-spacing:1px">with ASTAS</span>';
+    if(h1) h1.innerHTML = 'SMART FISH FARMER<span class="sub">with ASTAS</span>';
     const hb = document.querySelector('.top .ibtn');
     if(hb && !document.getElementById('astas-helpbtn')){
       const b = document.createElement('button'); b.className = 'ibtn'; b.id = 'astas-helpbtn'; b.title = 'Perintah suara'; b.setAttribute('aria-label', 'Perintah suara'); b.textContent = '🎙️'; b.onclick = () => astasHelp(true);
@@ -748,7 +748,10 @@ if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catc
   /* --- Perapian layar HP + tombol on/off untuk 4 tombol pintas --- */
   var st2 = document.createElement('style');
   st2.textContent = 'body.fab-off .fab{display:none!important}' +
-    '@media (max-width:560px){.brand p{display:none}.brand h1{font-size:14px;white-space:nowrap}.brand h1 span{font-size:9px!important}.top{padding-left:10px;padding-right:10px}.top .ibtn{width:36px;height:36px}.brand{gap:8px}}' +
+    '.top{gap:8px}.top .brand{min-width:0;flex:1 1 auto;gap:8px}.top .brand>div{min-width:0}.top .brand p{display:none}' +
+    '.top .brand h1{font-size:clamp(13px,3.9vw,17px);line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.01em}' +
+    '.top .brand h1 .sub{display:block;font-size:10px;font-weight:600;letter-spacing:.18em;opacity:.8;margin-top:2px;text-transform:uppercase}' +
+    '.top>div:last-child{display:flex;flex:none;gap:6px}.top .ibtn{width:clamp(34px,9.4vw,40px);height:clamp(34px,9.4vw,40px)}.top .ibtn svg{width:19px;height:19px}' +
     '#astas-fabbtn{position:relative}#astas-fabbtn.act{background:rgba(255,255,255,.28)}#astas-fabbtn i{position:absolute;top:5px;right:5px;width:8px;height:8px;border-radius:50%;background:#ef4444;display:none}';
   document.head.appendChild(st2);
   var fabBySec = {};
