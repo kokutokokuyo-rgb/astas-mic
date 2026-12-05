@@ -39,8 +39,14 @@
     });
     return loginP;
   }
-  function call(fn, args, retry){
-    return Promise.resolve(sess || showLogin()).then(function(){ return post(fn, args, sess); }).then(function(j){
+  var SAFE = { chat: 1, getStatus: 1, getDashboard: 1, getLifecycle: 1, getCounterStats: 1 };
+  function isNet(e){ return /failed to fetch|networkerror|load failed|network request/i.test((e && e.message) || ''); }
+  function friendly(m){ return /failed to fetch|networkerror|load failed|network request/i.test(m || '') ? 'Koneksi ke server terputus atau terlalu lama. Coba kirim ulang.' : m; }
+  function call(fn, args, retry, netTried){
+    return Promise.resolve(sess || showLogin()).then(function(){ return post(fn, args, sess); }).catch(function(e){
+      if(SAFE[fn] && !netTried && isNet(e)) return new Promise(function(r){ setTimeout(r, 1500); }).then(function(){ return call(fn, args, retry, true); });
+      throw e;
+    }).then(function(j){
       if(j.error && /SESI/.test(j.error)){ sess = ''; try{ localStorage.removeItem(SK); }catch(e){} if(!retry) return call(fn, args, true); }
       return j;
     });
@@ -56,7 +62,7 @@
           if(j.error) throw new Error(j.error);
           if(CACHE[name]){ try{ localStorage.setItem(ck, JSON.stringify(j.result)); }catch(e){} }
           if(ok) ok(j.result);
-        }).catch(function(e){ if(fail) fail({ message: e.message }); });
+        }).catch(function(e){ if(fail) fail({ message: friendly(e.message) }); });
       };
     } });
   }

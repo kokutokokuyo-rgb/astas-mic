@@ -1,0 +1,130 @@
+/* catat-plus.js: penyempurnaan ASTAS Catat (dasbor lebih jelas, daftar kolam cepat tanpa AI).
+   Dimuat otomatis oleh catat.html setelah ASTAS Catat siap. */
+(function(){
+  var T = function(tag, cls, txt){ var e = document.createElement(tag); if(cls) e.className = cls; if(txt !== undefined) e.textContent = txt; return e; };
+  var rpf = function(v){ return v == null ? '-' : 'Rp ' + Math.round(v).toLocaleString('id-ID'); };
+  var lalu = function(n){ return n == null ? '' : (n === 0 ? 'hari ini' : n + ' hari lalu'); };
+  var CARD = 'background:#fff;border:1px solid #e3dfd3;border-radius:14px;padding:12px;margin-bottom:10px';
+  var BTN = 'border:0;border-radius:10px;padding:10px 14px;font:inherit;font-weight:700;cursor:pointer';
+
+  /* ---------- Formulir daftar kolam (langsung ke database, tanpa AI) ---------- */
+  function formKolam(nama){
+    var ov = T('div'); ov.style.cssText = 'position:fixed;inset:0;z-index:200;background:rgba(18,32,31,.55);display:flex;align-items:flex-end;justify-content:center;padding:12px';
+    var box = T('div'); box.style.cssText = 'background:#fff;color:#12201f;border-radius:18px;width:min(460px,100%);padding:18px;max-height:92vh;overflow:auto';
+    var IN = 'width:100%;padding:11px;border:1px solid #d8d3c4;border-radius:10px;font:inherit;font-size:16px;margin:4px 0 10px;box-sizing:border-box;background:#fff;color:#12201f';
+    var LB = 'font-size:12px;font-weight:700;color:#475569';
+    box.innerHTML = '<b style="font-size:17px">Daftarkan kolam</b>' +
+      '<p style="margin:4px 0 12px;font-size:13px;color:#5c6b69">Isi sekali. Setelah itu tingkat hidup (SR), pertumbuhan (ADG), dan FCR dihitung otomatis dari catatan.</p>' +
+      '<label style="' + LB + '">Nama kolam</label><input id="fk-n" style="' + IN + '" placeholder="mis. Kolam 1">' +
+      '<label style="' + LB + '">Jenis ikan</label><input id="fk-s" style="' + IN + '" placeholder="mis. Lele">' +
+      '<div style="display:flex;gap:8px"><div style="flex:1"><label style="' + LB + '">Jumlah tebar (ekor)</label><input id="fk-j" type="number" inputmode="numeric" style="' + IN + '"></div>' +
+      '<div style="flex:1"><label style="' + LB + '">Bobot awal (gram)</label><input id="fk-b" type="number" inputmode="decimal" style="' + IN + '"></div></div>' +
+      '<label style="' + LB + '">Luas kolam (m2, boleh kosong)</label><input id="fk-l" type="number" inputmode="decimal" style="' + IN + '">' +
+      '<div id="fk-x" style="font-size:13px;font-weight:600;color:#c2410c;min-height:18px"></div>' +
+      '<div style="display:flex;gap:8px;margin-top:6px"><button id="fk-c" type="button" style="' + BTN + ';background:#e2e8f0;color:#334155;flex:1">Batal</button><button id="fk-ok" type="button" style="' + BTN + ';background:#0f766e;color:#fff;flex:2">Simpan kolam</button></div>';
+    ov.appendChild(box); document.body.appendChild(ov);
+    var g = function(i){ return box.querySelector('#' + i); };
+    g('fk-n').value = nama || '';
+    g('fk-c').onclick = function(){ document.body.removeChild(ov); };
+    ov.onclick = function(e){ if(e.target === ov) document.body.removeChild(ov); };
+    g('fk-ok').onclick = function(){
+      var x = g('fk-x'), b = g('fk-ok'); x.textContent = '';
+      var d = { kolam: g('fk-n').value.trim(), spesies: g('fk-s').value.trim(), jumlah_tebar: g('fk-j').value, bobot_awal_g: g('fk-b').value, luas_m2: g('fk-l').value };
+      if(!d.kolam || !d.spesies || !d.jumlah_tebar || !d.bobot_awal_g){ x.textContent = 'Isi nama, jenis ikan, jumlah tebar, dan bobot awal.'; return; }
+      b.disabled = true; b.textContent = 'Menyimpan...';
+      run('daftarKolamCepat', d).then(function(r){
+        if(r && r.ok){ document.body.removeChild(ov); toast(r.text, 3500); if($('dash').style.display === 'block') loadDash(dashDays); }
+        else { x.textContent = (r && r.text) || 'Gagal menyimpan.'; b.disabled = false; b.textContent = 'Simpan kolam'; }
+      }).catch(function(e){ x.textContent = e.message || 'Gagal menyimpan.'; b.disabled = false; b.textContent = 'Simpan kolam'; });
+    };
+  }
+  window.formKolam = formKolam;
+
+  /* ---------- Dasbor baru: ringkas, bahasa sederhana ---------- */
+  function sec(title, hint){ var s = T('div', 'dsec'); s.appendChild(T('h3', '', title)); if(hint) s.appendChild(T('div', 'dmut', hint)); return s; }
+  function stat(label, val, unit){
+    var s = T('div'); s.style.cssText = 'flex:1;min-width:0;background:#f4f2ec;border-radius:10px;padding:8px 10px';
+    s.appendChild(T('div', 'dmut', label)); var b = T('b', '', val == null ? '-' : val + (unit || '')); b.style.cssText = 'font-size:18px;display:block'; s.appendChild(b); return s;
+  }
+  function badge(txt, bg, fg){ var b = T('span', '', txt); b.style.cssText = 'font-size:11.5px;font-weight:700;border-radius:999px;padding:3px 9px;background:' + bg + ';color:' + fg; return b; }
+
+  loadDash = async function(d){
+    dashDays = d; var el = $('dash'); el.textContent = 'Memuat data...';
+    try{
+      var x = await run('getDashboard', d); el.textContent = '';
+      if(!x.ok){ el.appendChild(T('div', 'dmut', x.text)); return; }
+      var kond = Array.isArray(x.kondisi) ? x.kondisi : [], tak = x.tak_terdaftar || [], f = x.fin && x.fin.ada ? x.fin : null;
+
+      var bar = T('div', 'dbar');
+      [7, 30].forEach(function(n){ var b = T('button', n === d ? 'act' : '', n + ' hari'); b.onclick = function(){ loadDash(n); }; bar.appendChild(b); });
+      var rf = T('button', '', 'Muat ulang'); rf.onclick = function(){ loadDash(d); }; bar.appendChild(rf);
+      var nk = T('button', '', '+ Kolam'); nk.onclick = function(){ formKolam(''); }; bar.appendChild(nk);
+      el.appendChild(bar);
+
+      var cards = T('div', 'cards');
+      [[(kond.length + tak.length) + ' kolam', 'Kolam Anda', tak.length ? kond.length + ' terdaftar, ' + tak.length + ' belum' : 'semua terdaftar'],
+       [x.feedTotal + ' kg', 'Pakan diberikan', d + ' hari terakhir'],
+       [x.mortTotal + ' ekor', 'Ikan mati', d + ' hari terakhir'],
+       [f ? rpf(f.laba_rugi) : '-', f && f.laba_rugi < 0 ? 'Rugi' : 'Laba', f ? 'dari catatan keuangan' : 'belum ada catatan']
+      ].forEach(function(c){ var k = T('div', 'card'); k.appendChild(T('b', '', c[0])); k.appendChild(T('span', '', c[1])); k.appendChild(T('small', '', c[2])); cards.appendChild(k); });
+      el.appendChild(cards);
+
+      var at = sec('Perlu diperhatikan');
+      var any = false;
+      if(tak.length){ any = true; var w = T('div', 'alert', tak.length + ' kolam punya catatan tetapi belum didaftarkan (' + tak.map(function(k){ return k.kolam; }).join(', ') + '). Daftarkan agar SR, ADG, dan FCR bisa dihitung.'); at.appendChild(w); }
+      (x.perhatian || []).forEach(function(a){ any = true; at.appendChild(T('div', 'alert' + (a.tone === 'info' ? ' inf' : ''), a.txt)); });
+      if(!any) at.appendChild(T('div', 'dmut', 'Tidak ada yang perlu diperhatikan saat ini.'));
+      el.appendChild(at);
+
+      var ks = sec('Kolam Anda');
+      if(!kond.length && !tak.length){
+        ks.appendChild(T('div', 'dmut', 'Belum ada kolam. Ketuk "+ Kolam" untuk mendaftarkan kolam pertama, lalu catat pakan, sampling, dan kematian.'));
+      }
+      kond.forEach(function(k){
+        var c = T('div'); c.style.cssText = CARD;
+        var h = T('div', 'pch'); h.appendChild(T('b', '', k.kolam)); h.appendChild(T('span', 'dmut', (k.spesies || '') + (k.hari_budidaya != null ? ' - hari ke-' + k.hari_budidaya : ''))); c.appendChild(h);
+        var r = T('div'); r.style.cssText = 'display:flex;gap:8px;margin:6px 0';
+        r.appendChild(stat('Tingkat hidup (SR)', k.SR_persen, '%')); r.appendChild(stat('Tumbuh per hari', k.ADG_g_per_hari, ' g')); r.appendChild(stat('FCR', k.FCR, ''));
+        c.appendChild(r);
+        var miss = []; if(k.SR_persen == null) miss.push('data tebar'); if(k.ADG_g_per_hari == null) miss.push('sampling bobot'); if(k.FCR == null) miss.push('pakan dan sampling');
+        if(miss.length) c.appendChild(T('div', 'dmut', 'Belum bisa dihitung: lengkapi ' + miss.join(', ') + '.'));
+        c.appendChild(T('div', 'dmut', 'Pakan terakhir: ' + (k.pakan_terakhir ? k.pakan_terakhir.jumlah_kg + ' kg, ' + lalu(k.pakan_terakhir.hari_lalu) : 'belum ada') + '. Sampling terakhir: ' + (k.sampling_terakhir ? k.sampling_terakhir.bobot_g + ' g, ' + lalu(k.sampling_terakhir.hari_lalu) : 'belum ada') + '. Mati 7 hari: ' + (k.kematian_7_hari || 0) + ' ekor.'));
+        ks.appendChild(c);
+      });
+      tak.forEach(function(k){
+        var c = T('div'); c.style.cssText = CARD + ';border-color:#f1c27d;background:#fffaf2';
+        var h = T('div', 'pch'); h.appendChild(T('b', '', k.kolam)); h.appendChild(badge('Belum terdaftar', '#fbead6', '#92400e')); c.appendChild(h);
+        c.appendChild(T('div', 'dmut', 'Tercatat: pakan ' + k.pakan_kg + ' kg, mati ' + k.kematian + ' ekor' + (k.panen_kg ? ', panen ' + k.panen_kg + ' kg' : '') + (k.sampling ? ', sampling terakhir ' + k.sampling.bobot_g + ' g (' + lalu(k.sampling.hari_lalu) + ')' : '') + '.'));
+        var b = T('button', '', 'Daftarkan kolam ini'); b.style.cssText = BTN + ';background:#0f766e;color:#fff;margin-top:8px'; b.onclick = function(){ formKolam(k.kolam); }; c.appendChild(b);
+        ks.appendChild(c);
+      });
+      el.appendChild(ks);
+
+      var air = sec('Kualitas air terakhir'), nAir = 0;
+      var chipAir = function(nm, a){
+        var tone = '#ece8dc', col = '#334155';
+        if(Array.isArray(a.penilaian)){ var ss = a.penilaian.map(function(p){ return p.status; }); var ok = ss.every(function(s){ return s === 'dalam rentang'; }); tone = ok ? '#dcefe3' : '#fbead6'; col = ok ? '#14532d' : '#92400e'; }
+        var c = T('span', '', nm + ': ' + a.parameter + ' ' + a.nilai + (a.satuan ? ' ' + a.satuan : '') + ' (' + lalu(a.hari_lalu) + ')'); c.style.cssText = 'display:inline-block;font-size:12.5px;border-radius:999px;padding:4px 10px;margin:0 6px 6px 0;background:' + tone + ';color:' + col; air.appendChild(c); nAir++;
+      };
+      kond.forEach(function(k){ (k.kualitas_air_terakhir || []).forEach(function(a){ chipAir(k.kolam, a); }); });
+      tak.forEach(function(k){ (k.air || []).forEach(function(a){ chipAir(k.kolam, a); }); });
+      if(!nAir) air.appendChild(T('div', 'dmut', 'Belum ada catatan kualitas air.'));
+      el.appendChild(air);
+
+      if(f) el.appendChild(tbl('Keuangan (' + d + ' hari)', ['Komponen', 'Nilai'], [['Pendapatan', rpf(f.pendapatan)], ['Total biaya', rpf(f.total_biaya)], ['Laba/Rugi', rpf(f.laba_rugi)], ['Perbandingan pendapatan/biaya (R/C)', f.RC_ratio == null ? '-' : f.RC_ratio], ['Biaya per kg panen', rpf(f.HPP_per_kg)]]));
+
+      var ak = sec('Aktivitas terbaru');
+      (x.aktivitas || []).slice(0, 8).forEach(function(a){ var r = T('div', 'krow'); r.textContent = a.t + ' - ' + a.txt; ak.appendChild(r); });
+      if(!(x.aktivitas || []).length) ak.appendChild(T('div', 'dmut', 'Belum ada aktivitas.'));
+      el.appendChild(ak);
+
+      if(x.feedByDay && x.feedByDay.length) el.appendChild(barChart('Pakan per hari (kg)', x.feedByDay, null));
+    }catch(e){ el.textContent = 'Gagal memuat: ' + (e.message || e); }
+  };
+
+  /* ---------- Tombol cepat: + Kolam (di menu atas dan di daftar saran) ---------- */
+  var nav = $('nav');
+  if(nav){ var nb = T('button', '', '+ Kolam'); nb.onclick = function(){ formKolam(''); }; nav.appendChild(nb); }
+  var q = $('quick');
+  if(q){ var qb = T('button', '', '+ Daftar kolam'); qb.onclick = function(){ formKolam(''); }; q.insertBefore(qb, q.firstChild); }
+})();

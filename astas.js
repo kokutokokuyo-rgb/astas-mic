@@ -1,7 +1,7 @@
 if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catch(function(){}); }
 /* ===== SHIM: menggantikan google.script.run agar app bisa jalan di GitHub Pages ===== */
 (function(){
-  var EXEC_URL = 'https://script.google.com/macros/s/AKfycbxiywEW0OFsOvtyD_fTs-kB22wZXvBH8aCOkVWcZ7vLiyZsSZmq50rly4wGwc7POYgYUA/exec';
+  var EXEC_URL = 'PASTE_LINK_EXEC_DISINI';
   try{ if(!/^https:\/\/script\.google\.com\/.+\/exec$/.test(EXEC_URL)) EXEC_URL = localStorage.getItem('sff_exec') || ''; }catch(e){}
   if(!/^https:\/\/script\.google\.com\/.+\/exec$/.test(EXEC_URL)){
     EXEC_URL = (prompt('Tempel link aplikasi (berakhiran /exec):') || '').trim();
@@ -14,10 +14,18 @@ if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catc
       return function(){
         var args = Array.prototype.slice.call(arguments), ck = 'sff_c_' + name;
         if(name === 'getBahanBaku'){ try{ var c = localStorage.getItem(ck); if(c && ok) ok(JSON.parse(c)); }catch(e){} }
-        fetch(EXEC_URL, { method: 'POST', body: JSON.stringify({ fn: name, args: args }) })
-          .then(function(r){ return r.json(); })
-          .then(function(j){ if(j.error) throw new Error(j.error); if(name === 'getBahanBaku'){ try{ localStorage.setItem(ck, JSON.stringify(j.result)); }catch(e){} } if(ok) ok(j.result); })
-          .catch(function(e){ if(fail) fail({ message: e.message }); });
+        var SAFE = { getBahanBaku: 1, getIwakResponse: 1, processIwakAI: 1, ping: 1 };
+        var net = function(e){ return /failed to fetch|networkerror|load failed|network request/i.test((e && e.message) || ''); };
+        var go = function(n){
+          return fetch(EXEC_URL, { method: 'POST', body: JSON.stringify({ fn: name, args: args }) })
+            .then(function(r){ return r.json(); })
+            .then(function(j){ if(j.error) throw new Error(j.error); if(name === 'getBahanBaku'){ try{ localStorage.setItem(ck, JSON.stringify(j.result)); }catch(e){} } if(ok) ok(j.result); })
+            .catch(function(e){
+              if(n < 1 && SAFE[name] && net(e)) return new Promise(function(r){ setTimeout(r, 1500); }).then(function(){ return go(n + 1); });
+              if(fail) fail({ message: net(e) ? 'Koneksi ke server terputus atau terlalu lama. Coba lagi.' : e.message });
+            });
+        };
+        go(0);
       };
     }});
   }
@@ -360,7 +368,7 @@ if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catc
     nav.insertAdjacentHTML('beforeend', '<button data-s="catat" onclick="go(\'catat\')"><span class="ic">📝</span>Catat</button>');
     wrap.insertAdjacentHTML('beforeend', '<section class="sec" id="sec-catat"><iframe id="astas-catat" title="ASTAS Catat" allow="microphone; camera" style="width:100%;border:0;border-radius:16px;background:#eef2f8;height:calc(100dvh - var(--hh) - var(--navh) - var(--sab) - 40px)"></iframe></section>');
     const baseGo = window.go;
-    window.go = function(sec){ baseGo(sec); if(sec === 'catat') catatLoad(); };
+    window.go = function(sec){ baseGo(sec); if(sec === 'catat') catatLoad(); if(window.__fabApply) window.__fabApply(sec); };
   })();
   function catatLoad(cb){
     const f = $('astas-catat'); if(!f) return;
@@ -736,6 +744,26 @@ if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catc
     var t0 = setInterval(function(){ if(!document.getElementById('app-loading')){ clearInterval(t0); setTimeout(function(){ astasTour(0); }, 500); } }, 400);
   }
   try{ google.script.run.ping(); }catch(e){}
+
+  /* --- Perapian layar HP + tombol on/off untuk 4 tombol pintas --- */
+  var st2 = document.createElement('style');
+  st2.textContent = 'body.fab-off .fab{display:none!important}' +
+    '@media (max-width:560px){.brand p{display:none}.brand h1{font-size:14px;white-space:nowrap}.brand h1 span{font-size:9px!important}.top{padding-left:10px;padding-right:10px}.top .ibtn{width:36px;height:36px}.brand{gap:8px}}' +
+    '#astas-fabbtn{position:relative}#astas-fabbtn.act{background:rgba(255,255,255,.28)}#astas-fabbtn i{position:absolute;top:5px;right:5px;width:8px;height:8px;border-radius:50%;background:#ef4444;display:none}';
+  document.head.appendChild(st2);
+  var fabBySec = {};
+  var secNow = function(){ var b = document.querySelector('#nav button.on'); return b ? b.dataset.s : 'home'; };
+  var fabVisible = function(sec){ return (sec in fabBySec) ? fabBySec[sec] : (sec !== 'catat'); };
+  var fabBtn = document.createElement('button'); fabBtn.className = 'ibtn'; fabBtn.id = 'astas-fabbtn'; fabBtn.type = 'button';
+  fabBtn.title = 'Tampilkan atau sembunyikan tombol pintas'; fabBtn.setAttribute('aria-label', 'Tombol pintas');
+  P.grid = '<rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/>';
+  fabBtn.innerHTML = svg('grid') + '<i></i>';
+  window.__fabApply = function(sec){ sec = sec || secNow(); var v = fabVisible(sec); document.body.classList.toggle('fab-off', !v); fabBtn.classList.toggle('act', v); };
+  fabBtn.onclick = function(){ var sec = secNow(); fabBySec[sec] = !fabVisible(sec); window.__fabApply(sec); };
+  setInterval(function(){ var d = fabBtn.querySelector('i'); try{ d.style.display = (window.__astasIsOn && window.__astasIsOn()) ? 'block' : 'none'; }catch(e){} }, 800);
+  var hb4 = document.getElementById('astas-helpbtn');
+  if(hb4 && hb4.parentNode) hb4.parentNode.insertBefore(fabBtn, hb4.parentNode.firstChild);
+  window.__fabApply('home');
 
   var hb3 = document.getElementById('astas-helpbtn');
   if(hb3 && hb3.parentNode){
