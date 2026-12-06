@@ -754,15 +754,13 @@ if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catc
     '.top>div:last-child{display:flex;flex:none;gap:6px}.top .ibtn{width:clamp(34px,9.4vw,40px);height:clamp(34px,9.4vw,40px)}.top .ibtn svg{width:19px;height:19px}' +
     '#astas-fabbtn{position:relative}#astas-fabbtn.act{background:rgba(255,255,255,.28)}#astas-fabbtn i{position:absolute;top:5px;right:5px;width:8px;height:8px;border-radius:50%;background:#ef4444;display:none}';
   document.head.appendChild(st2);
-  var fabBySec = {};
-  var secNow = function(){ var b = document.querySelector('#nav button.on'); return b ? b.dataset.s : 'home'; };
-  var fabVisible = function(sec){ return (sec in fabBySec) ? fabBySec[sec] : (sec !== 'catat'); };
+  var fabOn = true; try{ fabOn = localStorage.getItem('sff_fab') !== 'off'; }catch(e){}
   var fabBtn = document.createElement('button'); fabBtn.className = 'ibtn'; fabBtn.id = 'astas-fabbtn'; fabBtn.type = 'button';
   fabBtn.title = 'Tampilkan atau sembunyikan tombol pintas'; fabBtn.setAttribute('aria-label', 'Tombol pintas');
   P.grid = '<rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/>';
   fabBtn.innerHTML = svg('grid') + '<i></i>';
-  window.__fabApply = function(sec){ sec = sec || secNow(); var v = fabVisible(sec); document.body.classList.toggle('fab-off', !v); fabBtn.classList.toggle('act', v); };
-  fabBtn.onclick = function(){ var sec = secNow(); fabBySec[sec] = !fabVisible(sec); window.__fabApply(sec); };
+  window.__fabApply = function(){ document.body.classList.toggle('fab-off', !fabOn); fabBtn.classList.toggle('act', fabOn); fabBtn.title = fabOn ? 'Sembunyikan tombol pintas' : 'Tampilkan tombol pintas'; };
+  fabBtn.onclick = function(){ fabOn = !fabOn; try{ localStorage.setItem('sff_fab', fabOn ? 'on' : 'off'); }catch(e){} window.__fabApply(); };
   setInterval(function(){ var d = fabBtn.querySelector('i'); try{ d.style.display = (window.__astasIsOn && window.__astasIsOn()) ? 'block' : 'none'; }catch(e){} }, 800);
   var hb4 = document.getElementById('astas-helpbtn');
   if(hb4 && hb4.parentNode) hb4.parentNode.insertBefore(fabBtn, hb4.parentNode.firstChild);
