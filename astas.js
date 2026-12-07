@@ -437,6 +437,7 @@ if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catc
     ['Edukasi', ['buka kultur daphnia','buka hama dan penyakit larva']],
     ['Iwak AI dan Iwak Lens', ['buka Iwak AI','tanya cara memijahkan lele','buka Iwak Lens','ambil foto','dari galeri','bacakan jawaban']],
     ['Catat dengan ASTAS', ['catat pakan kolam 1 sebanyak 2 kilogram','daftarkan kolam 1 lele 2000 ekor bobot awal 5 gram','kondisi kolam saya','buka dashboard','laba rugi saya','ya','tidak']],
+    ['Penyakit', ['buka penyakit lele bintik putih','tanya Iwak AI lebih detail']],
     ['Simpan hasil hitung', ['simpan ke catatan kolam 1']],
     ['Masukan', ['kirim masukan']]
   ];
@@ -506,6 +507,15 @@ if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catc
     if(/iwak lens|\blens\b|foto|gambar/.test(t)){ openLensChooser(); say('Iwak Lens dibuka. Ucapkan ambil foto untuk kamera, atau ketuk Upload dari Galeri.'); return; }
     if(/dengar|bacakan|baca jawaban/.test(t)){ bacakanJawaban(); return; }
     if(/^(tutup|keluar)/.test(t)){ astasAbout(false); astasHelp(false); lensClose(); tutupModal(); toggleChat(false); astasClose(); return; }
+    /* Tab Penyakit: "tanya Iwak AI lebih detail" memakai hasil diagnosa yang sedang tampil, lalu jawabannya dibacakan */
+    if($('sec-penyakit').classList.contains('on') && (/\b(detail|rinci|selengkapnya|lengkap|lanjut)\b/.test(t) || /^(tanya|tanyakan)( ke)?( iwak ai)?$/.test(t))){
+      const dBox = document.getElementById('res-diagnosa'), tombol = dBox && !dBox.classList.contains('hidden') ? dBox.querySelector('button') : null;
+      if(!tombol){ say('Lakukan diagnosa dulu. Sebutkan jenis ikan dan gejalanya.'); return; }
+      const sebelum = lastAiText; tombol.click(); status('Menanyakan detail penanganan ke Iwak AI...');
+      const iv = setInterval(() => { if(lastAiText !== sebelum){ clearInterval(iv); window.speak(stripForSpeech(lastAiText)); } }, 800);
+      setTimeout(() => clearInterval(iv), 90000);
+      return;
+    }
     if(/^(buka |bukakan |tampilkan )?(iwak ai|chat)$/.test(t)){ toggleChat(true); say('Iwak AI dibuka. Silakan sebutkan pertanyaanmu.'); return; }
     if(document.body.classList.contains('chat-open') && !NAV.test(t) && !/^(tanya|tanyakan)/.test(t)){ quickAsk(raw); return; }
     const tanya = t.match(/^(?:tanya|tanyakan)(?: iwak ai| ke iwak ai)?\s+(.+)/);
