@@ -1,7 +1,7 @@
 if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catch(function(){}); }
 /* ===== SHIM: menggantikan google.script.run agar app bisa jalan di GitHub Pages ===== */
 (function(){
-  var EXEC_URL = 'https://script.google.com/macros/s/AKfycbxiywEW0OFsOvtyD_fTs-kB22wZXvBH8aCOkVWcZ7vLiyZsSZmq50rly4wGwc7POYgYUA/exec';
+  var EXEC_URL = 'PASTE_LINK_EXEC_DISINI';
   try{ if(!/^https:\/\/script\.google\.com\/.+\/exec$/.test(EXEC_URL)) EXEC_URL = localStorage.getItem('sff_exec') || ''; }catch(e){}
   if(!/^https:\/\/script\.google\.com\/.+\/exec$/.test(EXEC_URL)){
     EXEC_URL = (prompt('Tempel link aplikasi (berakhiran /exec):') || '').trim();
@@ -282,6 +282,7 @@ if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catc
     }
   }
   function runCuan(raw, t){
+    if(/^(tambah|buka)( kolom| baris)? biaya( operasional)?( lain)?$/.test(t)){ addCuanRow(); say('Kolom biaya lain ditambahkan. Sebutkan nominalnya.'); return; }
     if(/lain|operasional|listrik|tenaga|obat|transport/.test(t) && /\d/.test(raw) && document.querySelectorAll('.c-val').length <= 2) addCuanRow();
     const v = [...document.querySelectorAll('.c-val')], H = $('c-harga'), P = $('c-populasi'), B = $('c-bobot');
     fillByWords(raw, [{inp:H,w:['harga','jual']},{inp:P,w:['populasi','ekor','hidup','jumlah']},{inp:B,w:['bobot','berat','gram']},
@@ -292,6 +293,7 @@ if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catc
   }
   function bahanCocok(t){ return DB_BAHAN.filter(b => b.p > 0 && N(b.n.replace(/\(.*\)/,'')).split(' ').filter(w => w.length > 2).every(w => t.includes(w))); }
   function runPakan(raw, t){
+    if(/^(tambah|buka)( baris| kolom)?( bahan| bahan baku)$/.test(t)){ tambahBarisBahan(); say('Baris bahan ditambahkan. Sebutkan nama bahannya.'); return; }
     const tambah = [];
     bahanCocok(t).forEach(b => {
       const sels = [...document.querySelectorAll('#bahan-container select')];
@@ -376,7 +378,7 @@ if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catc
     if(cb) f._cb = (f._cb || []).concat(cb);
     if(!f.dataset.loading){
       f.dataset.loading = '1';
-      f.onload = () => { f.dataset.ready = '1'; setTimeout(() => { (f._cb || []).forEach(c => c(f)); f._cb = []; }, 500); };
+      f.onload = () => { f.dataset.ready = '1'; if(window.__temaFrame) setTimeout(window.__temaFrame, 300); setTimeout(() => { (f._cb || []).forEach(c => c(f)); f._cb = []; }, 500); };
       f.src = 'catat.html';
     }
   }
@@ -438,7 +440,10 @@ if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catc
     ['Iwak AI dan Iwak Lens', ['buka Iwak AI','tanya cara memijahkan lele','buka Iwak Lens','ambil foto','dari galeri','bacakan jawaban']],
     ['Catat dengan ASTAS', ['catat pakan kolam 1 sebanyak 2 kilogram','daftarkan kolam 1 lele 2000 ekor bobot awal 5 gram','kondisi kolam saya','buka dashboard','laba rugi saya','ya','tidak']],
     ['Penyakit', ['buka penyakit lele bintik putih','tanya Iwak AI lebih detail']],
-    ['Simpan hasil hitung', ['simpan ke catatan kolam 1']],
+    ['Simpan hasil hitung', ['simpan','simpan ke catatan kolam 1']],
+    ['Cuan dan Pakan', ['tambah biaya','tambah bahan']],
+    ['Catat', ['tambah kolam','dashboard 30 hari']],
+    ['Pengaturan', ['buka pengaturan','tema samudra','huruf besar','sembunyikan tombol pintas']],
     ['Masukan', ['kirim masukan']]
   ];
   window.astasHelp = function(open){
@@ -494,6 +499,16 @@ if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catc
       return;
     }
     if(/^(kirim masukan|masukan|saran|laporkan masalah)$/.test(t)){ astasFb(true); say('Silakan sebutkan masukanmu, lalu katakan kirim.'); return; }
+    const mtema = t.match(/^(?:ganti |pakai |ubah |pilih )?tema (laut|samudra|daun|senja|kontras)/);
+    if(mtema){ window.astasTema(mtema[1]); say('Tema ' + mtema[1] + ' dipakai.'); return; }
+    if(/^(buka )?(pengaturan|setelan)$/.test(t)){ window.astasSet(true); status('Pengaturan dibuka.'); return; }
+    if(/^huruf (besar|normal|biasa|kecil)$/.test(t)){ window.astasBesar(/besar/.test(t)); say(/besar/.test(t) ? 'Huruf besar dipakai.' : 'Huruf normal dipakai.'); return; }
+    if(/^(sembunyikan|tutup|matikan|tampilkan|munculkan|nyalakan) tombol( pintas)?$/.test(t)){ window.astasFab(/^(tampilkan|munculkan|nyalakan)/.test(t)); status('Tombol pintas diatur.'); return; }
+    if(/^(tambah|daftar|daftarkan|buka|buat)( form| formulir)? kolam( baru)?$/.test(t)){
+      go('catat'); status('Membuka formulir kolam...');
+      catatLoad(f => { try{ f.contentWindow.formKolam(''); }catch(e){ status('Formulir kolam belum siap. Coba lagi.'); } });
+      return;
+    }
     if(/^(tentang|info aplikasi)/.test(t)){ astasAbout(true); say('Ini informasi tentang aplikasi.'); return; }
     if(/^(bantuan|panduan suara|perintah suara|cara pakai|apa yang bisa|apa saja yang bisa)/.test(t)){ astasHelp(true); say('Ini daftar perintah suara. Ketuk salah satu contoh untuk mencobanya.'); return; }
     if(camStream && /ambil|jepret|foto|potret|capture/.test(t)){ lensShot(); return; }
@@ -522,6 +537,10 @@ if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catc
     if(tanya){ astasClose(); quickAsk(raw.replace(/^\S+\s*(iwak ai\s*)?/i,'')); return; }
 
     if(/^(simpan|catat|masukkan)( hasil| ini| itu)?( ke| dalam)? (catatan|astas)/.test(t)){ const mk = t.match(/kolam\s+(\S+(?:\s+\S+)?)/); saveToCatat(mk ? 'kolam ' + mk[1] : '', true); return; }
+    const tombolSimpan = [...document.querySelectorAll('.astas-save')].some(b => b.offsetParent !== null);
+    if(tombolSimpan && /^(simpan|masukkan|rekam)( hasil| hasilnya| ini| itu| data)?( ke| dalam)?( catatan| astas| catat)?( kolam\s+\S+( \S+)?)?$/.test(t)){
+      const mk2 = t.match(/kolam\s+(\S+(?:\s+\S+)?)/); saveToCatat(mk2 ? 'kolam ' + mk2[1] : '', true); return;
+    }
     const inCatat = $('sec-catat') && $('sec-catat').classList.contains('on') && !NAV.test(t);
     if(CATAT_START.test(t) || /^(buka |bukakan )?(catat|pencatatan)$/.test(t)){ catatSend(raw, t); return; }
     if(inCatat){
@@ -763,6 +782,7 @@ if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catc
     '.top .brand h1 .sub{display:block;font-size:10px;font-weight:600;letter-spacing:.18em;opacity:.8;margin-top:2px;text-transform:uppercase}' +
     '.top>div:last-child{display:flex;flex:none;gap:6px}.top .ibtn{width:clamp(34px,9.4vw,40px);height:clamp(34px,9.4vw,40px)}.top .ibtn svg{width:19px;height:19px}' +
     '#astas-fabbtn{position:relative}#astas-fabbtn.act{background:rgba(255,255,255,.28)}#astas-fabbtn i{position:absolute;top:5px;right:5px;width:8px;height:8px;border-radius:50%;background:#ef4444;display:none}';
+  st2.textContent += 'body.huruf-besar #main{zoom:1.15}.fab.ai{background:var(--pri)!important}.fab.dengar{background:var(--pri2)!important}.fab.lens{background:var(--deep)!important}';
   document.head.appendChild(st2);
   var fabOn = true; try{ fabOn = localStorage.getItem('sff_fab') !== 'off'; }catch(e){}
   var fabBtn = document.createElement('button'); fabBtn.className = 'ibtn'; fabBtn.id = 'astas-fabbtn'; fabBtn.type = 'button';
@@ -775,6 +795,74 @@ if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catc
   var hb4 = document.getElementById('astas-helpbtn');
   if(hb4 && hb4.parentNode) hb4.parentNode.insertBefore(fabBtn, hb4.parentNode.firstChild);
   window.__fabApply('home');
+
+  /* --- Pengaturan terpadu (satu tombol) + pilihan tema --- */
+  P.gear = '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/>';
+  var TEMA = {
+    laut:     { n: 'Laut',     pri: '#0f5c5c', pri2: '#0f766e', soft: '#dff0ec', deep: '#0c3b3d', acc: '#e8a33d' },
+    samudra:  { n: 'Samudra',  pri: '#1e4e8c', pri2: '#2563eb', soft: '#e0ebfb', deep: '#0f2a4d', acc: '#f2b134' },
+    daun:     { n: 'Daun',     pri: '#2f6b3a', pri2: '#3f8f4f', soft: '#e3f1e5', deep: '#173b21', acc: '#e0a82e' },
+    senja:    { n: 'Senja',    pri: '#9a4a1a', pri2: '#c2602a', soft: '#f8e7da', deep: '#4a2412', acc: '#f0b95b' },
+    kontras:  { n: 'Kontras',  pri: '#00403f', pri2: '#005a58', soft: '#d4ebe8', deep: '#000000', acc: '#ffd24a', bg: '#ffffff', line: '#222222', ink: '#000000', muted: '#222222' }
+  };
+  var DEF = { bg: '#f4f2ec', line: '#e3dfd3', ink: '#12201f', muted: '#5c6b69' };
+  var temaNow = 'laut', besar = false;
+  try{ temaNow = localStorage.getItem('sff_tema') || 'laut'; besar = localStorage.getItem('sff_besar') === '1'; }catch(e){}
+  if(!TEMA[temaNow]) temaNow = 'laut';
+  function varsTo(root, kind){
+    var t = TEMA[temaNow], st = root.style, bg = t.bg || DEF.bg, line = t.line || DEF.line, ink = t.ink || DEF.ink, mut = t.muted || DEF.muted;
+    if(kind === 'sff'){
+      st.setProperty('--pri', t.pri); st.setProperty('--pri2', t.pri2); st.setProperty('--prisoft', t.soft); st.setProperty('--deep', t.deep); st.setProperty('--acc', t.acc);
+      st.setProperty('--bg', bg); st.setProperty('--line', line); st.setProperty('--ink', ink); st.setProperty('--muted', mut);
+    } else {
+      st.setProperty('--aqua', t.pri2); st.setProperty('--cyan', t.pri2); st.setProperty('--navy', bg); st.setProperty('--line', line); st.setProperty('--txt', ink); st.setProperty('--mut', mut);
+    }
+  }
+  window.__temaFrame = function(){
+    var f = document.getElementById('astas-catat'); if(!f || !f.dataset.ready) return;
+    try{
+      var d = f.contentDocument; varsTo(d.documentElement, 'frame');
+      ['log', 'dash', 'life', 'cnt'].forEach(function(i){ var e = d.getElementById(i); if(e) e.style.zoom = besar ? '1.15' : ''; });
+    }catch(e){}
+  };
+  window.__temaApply = function(){ varsTo(document.documentElement, 'sff'); document.body.classList.toggle('huruf-besar', besar); window.__temaFrame(); };
+  window.astasTema = function(n){ if(!TEMA[n]) return false; temaNow = n; try{ localStorage.setItem('sff_tema', n); }catch(e){} window.__temaApply(); refreshSet(); return true; };
+  window.astasBesar = function(v){ besar = (v === undefined) ? !besar : !!v; try{ localStorage.setItem('sff_besar', besar ? '1' : '0'); }catch(e){} window.__temaApply(); refreshSet(); };
+  window.astasFab = function(v){ if(!!v !== fabOn) fabBtn.onclick(); refreshSet(); };
+  window.astasFabToggle = function(){ fabBtn.onclick(); refreshSet(); };
+
+  var sm = document.createElement('div'); sm.className = 'modal hidden'; sm.id = 'astas-set';
+  sm.onclick = function(e){ if(e.target === sm) astasSet(false); };
+  sm.innerHTML = '<div class="mbox" style="max-width:440px"><div class="mh"><span>PENGATURAN</span><button class="ibtn" aria-label="Tutup" onclick="astasSet(false)">\u2715</button></div><div class="mc" id="st-body" style="padding:6px 16px 16px"></div></div>';
+  document.body.appendChild(sm);
+  var ROW = 'display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:13px 2px;border:0;border-bottom:1px solid #e3dfd3;background:none;font:inherit;font-size:14.5px;color:#12201f;text-align:left;cursor:pointer;border-radius:0';
+  var sw = function(on){ return '<span style="flex:none;width:44px;height:25px;border-radius:13px;position:relative;background:' + (on ? '#0f766e' : '#cbd5e1') + '"><i style="position:absolute;top:2.5px;left:' + (on ? '21.5px' : '2.5px') + ';width:20px;height:20px;border-radius:50%;background:#fff"></i></span>'; };
+  var row = function(judul, sub, aksi, kanan){ return '<button type="button" style="' + ROW + '" onclick="' + aksi + '"><span><b style="display:block;font-weight:600">' + judul + '</b>' + (sub ? '<small style="color:#5c6b69">' + sub + '</small>' : '') + '</span>' + (kanan || '<span style="color:#94a3b8;font-size:18px">\u203A</span>') + '</button>'; };
+  function refreshSet(){
+    var b = document.getElementById('st-body'); if(!b) return;
+    var h = row('Tombol pintas', 'ASTAS, Dengar, Iwak Lens, Iwak AI', 'astasFabToggle()', sw(fabOn)) +
+      row('Huruf besar', 'Memudahkan membaca di luar ruangan', 'astasBesar()', sw(besar)) +
+      row('Perintah suara', 'Daftar perintah yang bisa diucapkan', 'astasSet(false);astasHelp(true)') +
+      row('Panduan penggunaan', '', 'astasSet(false);openTutorial()') +
+      row('Kirim masukan', 'Saran atau masalah', 'astasSet(false);astasFb(true)') +
+      row('Tentang aplikasi', 'Versi dan pengembang', 'astasSet(false);astasAbout(true)') +
+      '<div style="font-weight:800;color:#312e81;margin:16px 0 10px;font-size:13px;letter-spacing:.06em">TEMA</div><div style="display:flex;flex-wrap:wrap;gap:12px">';
+    Object.keys(TEMA).forEach(function(k){
+      var t = TEMA[k], on = k === temaNow;
+      h += '<button type="button" onclick="astasTema(\'' + k + '\')" style="border:0;background:none;padding:0;text-align:center;font:inherit;width:60px;cursor:pointer"><span style="display:block;width:46px;height:46px;border-radius:14px;margin:0 auto 5px;background:linear-gradient(135deg,' + t.deep + ' 50%,' + t.pri2 + ' 50%);box-shadow:0 0 0 3px ' + (on ? t.pri2 : 'transparent') + ';border:2px solid #fff"></span><small style="color:#12201f;font-weight:' + (on ? 800 : 500) + '">' + t.n + '</small></button>';
+    });
+    b.innerHTML = h + '</div>';
+  }
+  window.astasSet = function(open){ if(open) refreshSet(); sm.classList.toggle('hidden', !open); };
+
+  var gb = document.createElement('button'); gb.className = 'ibtn'; gb.id = 'astas-gearbtn'; gb.type = 'button';
+  gb.title = 'Pengaturan'; gb.setAttribute('aria-label', 'Pengaturan'); gb.style.position = 'relative';
+  gb.innerHTML = svg('gear') + '<i style="position:absolute;top:5px;right:5px;width:8px;height:8px;border-radius:50%;background:#ef4444;display:none"></i>';
+  gb.onclick = function(){ astasSet(true); };
+  var wr = fabBtn.parentNode;
+  if(wr){ [].slice.call(wr.children).forEach(function(c){ c.style.display = 'none'; }); wr.appendChild(gb); }
+  setInterval(function(){ var d = gb.querySelector('i'); try{ d.style.display = (window.__astasIsOn && window.__astasIsOn()) ? 'block' : 'none'; }catch(e){} }, 800);
+  window.__temaApply();
 
   var hb3 = document.getElementById('astas-helpbtn');
   if(hb3 && hb3.parentNode){

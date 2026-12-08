@@ -4,7 +4,7 @@
   var T = function(tag, cls, txt){ var e = document.createElement(tag); if(cls) e.className = cls; if(txt !== undefined) e.textContent = txt; return e; };
   var rpf = function(v){ return v == null ? '-' : 'Rp ' + Math.round(v).toLocaleString('id-ID'); };
   var lalu = function(n){ return n == null ? '' : (n === 0 ? 'hari ini' : n + ' hari lalu'); };
-  var CARD = 'background:#fff;border:1px solid #e3dfd3;border-radius:14px;padding:12px;margin-bottom:10px';
+  var CARD = 'background:var(--card,#fff);border:1px solid var(--line,#e3dfd3);border-radius:14px;padding:12px;margin-bottom:10px';
   var BTN = 'border:0;border-radius:10px;padding:10px 14px;font:inherit;font-weight:700;cursor:pointer';
 
   /* ---------- Formulir daftar kolam (langsung ke database, tanpa AI) ---------- */
@@ -21,7 +21,7 @@
       '<div style="flex:1"><label style="' + LB + '">Bobot awal (gram)</label><input id="fk-b" type="number" inputmode="decimal" style="' + IN + '"></div></div>' +
       '<label style="' + LB + '">Luas kolam (m2, boleh kosong)</label><input id="fk-l" type="number" inputmode="decimal" style="' + IN + '">' +
       '<div id="fk-x" style="font-size:13px;font-weight:600;color:#c2410c;min-height:18px"></div>' +
-      '<div style="display:flex;gap:8px;margin-top:6px"><button id="fk-c" type="button" style="' + BTN + ';background:#e2e8f0;color:#334155;flex:1">Batal</button><button id="fk-ok" type="button" style="' + BTN + ';background:#0f766e;color:#fff;flex:2">Simpan kolam</button></div>';
+      '<div style="display:flex;gap:8px;margin-top:6px"><button id="fk-c" type="button" style="' + BTN + ';background:#e2e8f0;color:#334155;flex:1">Batal</button><button id="fk-ok" type="button" style="' + BTN + ';background:var(--aqua,#0f766e);color:#fff;flex:2">Simpan kolam</button></div>';
     ov.appendChild(box); document.body.appendChild(ov);
     var g = function(i){ return box.querySelector('#' + i); };
     g('fk-n').value = nama || '';
@@ -43,7 +43,7 @@
   /* ---------- Dasbor baru: ringkas, bahasa sederhana ---------- */
   function sec(title, hint){ var s = T('div', 'dsec'); s.appendChild(T('h3', '', title)); if(hint) s.appendChild(T('div', 'dmut', hint)); return s; }
   function stat(label, val, unit){
-    var s = T('div'); s.style.cssText = 'flex:1;min-width:0;background:#f4f2ec;border-radius:10px;padding:8px 10px';
+    var s = T('div'); s.style.cssText = 'flex:1;min-width:0;background:var(--navy,#f4f2ec);border-radius:10px;padding:8px 10px';
     s.appendChild(T('div', 'dmut', label)); var b = T('b', '', val == null ? '-' : val + (unit || '')); b.style.cssText = 'font-size:18px;display:block'; s.appendChild(b); return s;
   }
   function badge(txt, bg, fg){ var b = T('span', '', txt); b.style.cssText = 'font-size:11.5px;font-weight:700;border-radius:999px;padding:3px 9px;background:' + bg + ';color:' + fg; return b; }
@@ -95,7 +95,7 @@
         var c = T('div'); c.style.cssText = CARD + ';border-color:#f1c27d;background:#fffaf2';
         var h = T('div', 'pch'); h.appendChild(T('b', '', k.kolam)); h.appendChild(badge('Belum terdaftar', '#fbead6', '#92400e')); c.appendChild(h);
         c.appendChild(T('div', 'dmut', 'Tercatat: pakan ' + k.pakan_kg + ' kg, mati ' + k.kematian + ' ekor' + (k.panen_kg ? ', panen ' + k.panen_kg + ' kg' : '') + (k.sampling ? ', sampling terakhir ' + k.sampling.bobot_g + ' g (' + lalu(k.sampling.hari_lalu) + ')' : '') + '.'));
-        var b = T('button', '', 'Daftarkan kolam ini'); b.style.cssText = BTN + ';background:#0f766e;color:#fff;margin-top:8px'; b.onclick = function(){ formKolam(k.kolam); }; c.appendChild(b);
+        var b = T('button', '', 'Daftarkan kolam ini'); b.style.cssText = BTN + ';background:var(--aqua,#0f766e);color:#fff;margin-top:8px'; b.onclick = function(){ formKolam(k.kolam); }; c.appendChild(b);
         ks.appendChild(c);
       });
       el.appendChild(ks);
@@ -127,4 +127,15 @@
   if(nav){ var nb = T('button', '', '+ Kolam'); nb.onclick = function(){ formKolam(''); }; nav.appendChild(nb); }
   var q = $('quick');
   if(q){ var qb = T('button', '', '+ Daftar kolam'); qb.onclick = function(){ formKolam(''); }; q.insertBefore(qb, q.firstChild); }
+
+  /* ---------- Perintah suara tambahan di ASTAS Catat ---------- */
+  var av0 = window.astasVoice;
+  window.astasVoice = function(t){
+    var s = String(t).toLowerCase();
+    if(/(dashboard|dasbor)/.test(s) && /\b30\b/.test(s)){ show('dash'); loadDash(30); return; }
+    if(/(dashboard|dasbor)/.test(s) && /\b7\b/.test(s)){ show('dash'); loadDash(7); return; }
+    if(/(muat ulang|segarkan|refresh)/.test(s)){ show('dash'); loadDash(dashDays); return; }
+    if(/^(tambah|daftar|daftarkan|buka|buat)( form| formulir)? kolam( baru)?$/.test(s)){ formKolam(''); return; }
+    return av0 ? av0(t) : undefined;
+  };
 })();
