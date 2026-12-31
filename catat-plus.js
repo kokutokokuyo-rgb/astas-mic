@@ -88,6 +88,7 @@
         c.appendChild(r);
         var miss = []; if(k.SR_persen == null) miss.push('data tebar'); if(k.ADG_g_per_hari == null) miss.push('sampling bobot'); if(k.FCR == null) miss.push('pakan dan sampling');
         if(miss.length) c.appendChild(T('div', 'dmut', 'Belum bisa dihitung: lengkapi ' + miss.join(', ') + '.'));
+        if(k.peringatan_adg){ var pw = T('div', 'alert', k.peringatan_adg); pw.style.marginTop = '8px'; c.appendChild(pw); }
         c.appendChild(T('div', 'dmut', 'Pakan terakhir: ' + (k.pakan_terakhir ? k.pakan_terakhir.jumlah_kg + ' kg, ' + lalu(k.pakan_terakhir.hari_lalu) : 'belum ada') + '. Sampling terakhir: ' + (k.sampling_terakhir ? k.sampling_terakhir.bobot_g + ' g, ' + lalu(k.sampling_terakhir.hari_lalu) : 'belum ada') + '. Mati 7 hari: ' + (k.kematian_7_hari || 0) + ' ekor.'));
         ks.appendChild(c);
       });
@@ -127,6 +128,50 @@
   if(nav){ var nb = T('button', '', '+ Kolam'); nb.onclick = function(){ formKolam(''); }; nav.appendChild(nb); }
   var q = $('quick');
   if(q){ var qb = T('button', '', '+ Daftar kolam'); qb.onclick = function(){ formKolam(''); }; q.insertBefore(qb, q.firstChild); }
+
+  /* ---------- Tahap B: rumus mentah jadi teks biasa, keterangan perkiraan pada jawaban AI ---------- */
+  /* --- rumus mentah (LaTeX) jadi teks biasa --- */
+  function cmd(x){
+    var par = function(s){ return /^[\w.,\u00B2\u00B3]+$/.test(s) ? s : '(' + s + ')'; };
+    x = x.replace(/\\(?:text|mathrm|textbf|mathbf|operatorname)\s*\{([^{}]*)\}/g, '$1');
+    for(var i = 0; i < 4; i++) x = x.replace(/\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, function(m, a, b){ return par(a.trim()) + ' \u00F7 ' + par(b.trim()); });
+    return x.replace(/\\(?:left|right)\b/g, '')
+      .replace(/\\(?:times|cdot)\b/g, '\u00D7').replace(/\\div\b/g, '\u00F7').replace(/\\approx\b/g, '\u2248').replace(/\\(?:leq|le)\b/g, '\u2264').replace(/\\(?:geq|ge)\b/g, '\u2265')
+      .replace(/\\neq\b/g, '\u2260').replace(/\\pm\b/g, '\u00B1').replace(/\\sqrt\s*\{([^{}]*)\}/g, '\u221A($1)').replace(/\\(ln|log)\b/g, '$1').replace(/\\%/g, '%').replace(/\\_/g, '_')
+      .replace(/\\[,;:! ]/g, ' ').replace(/\\([{}])/g, '$1');
+  }
+  function mat(x){
+    x = cmd(x);
+    x = x.replace(/\^\{?2\}?/g, '\u00B2').replace(/\^\{?3\}?/g, '\u00B3').replace(/\^\{([^{}]*)\}/g, '^($1)').replace(/\^(\w)/g, '^$1')
+      .replace(/_\{([^{}]*)\}/g, '$1').replace(/_([A-Za-z0-9])/g, '$1');
+    return x.replace(/\{([^{}]*)\}/g, '$1').replace(/\s{2,}/g, ' ').trim();
+  }
+  function bersihkanRumus(s){
+    s = String(s === null || s === undefined ? '' : s);
+    if(s.indexOf('$') < 0 && s.indexOf('\\') < 0) return s;
+    s = s.replace(/\$\$([\s\S]*?)\$\$/g, function(m, a){ return mat(a); })
+         .replace(/\\\[([\s\S]*?)\\\]/g, function(m, a){ return mat(a); })
+         .replace(/\\\(([\s\S]*?)\\\)/g, function(m, a){ return mat(a); })
+         .replace(/\$([^$\n]{1,200}?)\$/g, function(m, a){ return /[\\^_{}=]/.test(a) ? mat(a) : m; });
+    return cmd(s);
+  }
+  window.bersihkanRumus = bersihkanRumus;
+
+  var stl = document.createElement('style');
+  stl.textContent = '.ainote{margin-top:8px;padding-top:6px;border-top:1px dashed var(--line,#e3dfd3);font-size:11px;color:#64748b;line-height:1.4;font-weight:500}';
+  document.head.appendChild(stl);
+  var NOTE_AI = 'Jawaban AI berupa perkiraan, bukan keputusan pasti. Untuk penyakit dan obat, tanyakan kepada penyuluh perikanan atau dokter ikan.';
+  var SINGKAT = /^(Saya akan mencatat|Data berhasil disimpan|Data belum bisa dicatat|Baik|Gagal|Terjadi kesalahan|Permintaan|Koneksi|Layanan AI gagal|AI belum dikonfigurasi)/;
+  var add0 = window.add;
+  if(typeof add0 === 'function') window.add = function(t, cls){
+    var bot = /^b/.test(cls), d = add0(bot ? bersihkanRumus(t) : t, cls);
+    try{
+      if(bot && d && String(t).length > 140 && !SINGKAT.test(String(t))){ var n = document.createElement('div'); n.className = 'ainote'; n.textContent = NOTE_AI; d.appendChild(n); }
+    }catch(e){}
+    return d;
+  };
+  var speak0 = window.speak;
+  if(typeof speak0 === 'function') window.speak = function(t){ return speak0(bersihkanRumus(String(t === null || t === undefined ? '' : t))); };
 
   /* ---------- Perintah suara tambahan di ASTAS Catat ---------- */
   var av0 = window.astasVoice;
