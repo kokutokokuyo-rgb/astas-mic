@@ -2,6 +2,23 @@
    Dimuat otomatis oleh catat.html setelah ASTAS Catat siap. */
 (function(){
   var T = function(tag, cls, txt){ var e = document.createElement(tag); if(cls) e.className = cls; if(txt !== undefined) e.textContent = txt; return e; };
+  function fmtId(n, maks, min){
+    if(n === null || n === undefined || !isFinite(n)) return '-';
+    maks = (maks === undefined) ? 2 : maks; min = (min === undefined) ? maks : min;
+    var s = Math.abs(n).toFixed(maks), p = s.split('.'), ip = p[0], dp = p[1] || '';
+    while(dp.length > min && dp.charAt(dp.length - 1) === '0') dp = dp.slice(0, -1);
+    ip = ip.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    var nol = !/[1-9]/.test(ip + dp);
+    return ((n < 0 && !nol) ? '-' : '') + ip + (dp ? ',' + dp : '');
+  }
+  /* hasil bulat tampil tanpa ",00"; hasil desimal tampil minimal 2 angka di belakang koma */
+  function fmtH(n, maks){
+    if(n === null || n === undefined || !isFinite(n)) return '-';
+    maks = (maks === undefined) ? 2 : maks;
+    return fmtId(n, maks, Number.isInteger(Number(n.toFixed(maks))) ? 0 : 2);
+  }
+  var fh = function(v){ return (v === null || v === undefined || v === '') ? '-' : fmtH(+v, 2); };
+  window.__fh = fh;
   var rpf = function(v){ return v == null ? '-' : 'Rp ' + Math.round(v).toLocaleString('id-ID'); };
   var lalu = function(n){ return n == null ? '' : (n === 0 ? 'hari ini' : n + ' hari lalu'); };
   var CARD = 'background:var(--card,#fff);border:1px solid var(--line,#e3dfd3);border-radius:14px;padding:12px;margin-bottom:10px';
@@ -44,7 +61,7 @@
   function sec(title, hint){ var s = T('div', 'dsec'); s.appendChild(T('h3', '', title)); if(hint) s.appendChild(T('div', 'dmut', hint)); return s; }
   function stat(label, val, unit){
     var s = T('div'); s.style.cssText = 'flex:1;min-width:0;background:var(--navy,#f4f2ec);border-radius:10px;padding:8px 10px';
-    s.appendChild(T('div', 'dmut', label)); var b = T('b', '', val == null ? '-' : val + (unit || '')); b.style.cssText = 'font-size:18px;display:block'; s.appendChild(b); return s;
+    s.appendChild(T('div', 'dmut', label)); var b = T('b', '', val == null ? '-' : fh(val) + (unit || '')); b.style.cssText = 'font-size:18px;display:block'; s.appendChild(b); return s;
   }
   function badge(txt, bg, fg){ var b = T('span', '', txt); b.style.cssText = 'font-size:11.5px;font-weight:700;border-radius:999px;padding:3px 9px;background:' + bg + ';color:' + fg; return b; }
 
@@ -63,8 +80,8 @@
 
       var cards = T('div', 'cards');
       [[(kond.length + tak.length) + ' kolam', 'Kolam Anda', tak.length ? kond.length + ' terdaftar, ' + tak.length + ' belum' : 'semua terdaftar'],
-       [x.feedTotal + ' kg', 'Pakan diberikan', d + ' hari terakhir'],
-       [x.mortTotal + ' ekor', 'Ikan mati', d + ' hari terakhir'],
+       [fh(x.feedTotal) + ' kg', 'Pakan diberikan', d + ' hari terakhir'],
+       [fh(x.mortTotal) + ' ekor', 'Ikan mati', d + ' hari terakhir'],
        [f ? rpf(f.laba_rugi) : '-', f && f.laba_rugi < 0 ? 'Rugi' : 'Laba', f ? 'dari catatan keuangan' : 'belum ada catatan']
       ].forEach(function(c){ var k = T('div', 'card'); k.appendChild(T('b', '', c[0])); k.appendChild(T('span', '', c[1])); k.appendChild(T('small', '', c[2])); cards.appendChild(k); });
       el.appendChild(cards);
@@ -89,13 +106,13 @@
         var miss = []; if(k.SR_persen == null) miss.push('data tebar'); if(k.ADG_g_per_hari == null) miss.push('sampling bobot'); if(k.FCR == null) miss.push('pakan dan sampling');
         if(miss.length) c.appendChild(T('div', 'dmut', 'Belum bisa dihitung: lengkapi ' + miss.join(', ') + '.'));
         if(k.peringatan_adg){ var pw = T('div', 'alert', k.peringatan_adg); pw.style.marginTop = '8px'; c.appendChild(pw); }
-        c.appendChild(T('div', 'dmut', 'Pakan terakhir: ' + (k.pakan_terakhir ? k.pakan_terakhir.jumlah_kg + ' kg, ' + lalu(k.pakan_terakhir.hari_lalu) : 'belum ada') + '. Sampling terakhir: ' + (k.sampling_terakhir ? k.sampling_terakhir.bobot_g + ' g, ' + lalu(k.sampling_terakhir.hari_lalu) : 'belum ada') + '. Mati 7 hari: ' + (k.kematian_7_hari || 0) + ' ekor.'));
+        c.appendChild(T('div', 'dmut', 'Pakan terakhir: ' + (k.pakan_terakhir ? fh(k.pakan_terakhir.jumlah_kg) + ' kg, ' + lalu(k.pakan_terakhir.hari_lalu) : 'belum ada') + '. Sampling terakhir: ' + (k.sampling_terakhir ? fh(k.sampling_terakhir.bobot_g) + ' g, ' + lalu(k.sampling_terakhir.hari_lalu) : 'belum ada') + '. Mati 7 hari: ' + (k.kematian_7_hari || 0) + ' ekor.'));
         ks.appendChild(c);
       });
       tak.forEach(function(k){
         var c = T('div'); c.style.cssText = CARD + ';border-color:#f1c27d;background:#fffaf2';
         var h = T('div', 'pch'); h.appendChild(T('b', '', k.kolam)); h.appendChild(badge('Belum terdaftar', '#fbead6', '#92400e')); c.appendChild(h);
-        c.appendChild(T('div', 'dmut', 'Tercatat: pakan ' + k.pakan_kg + ' kg, mati ' + k.kematian + ' ekor' + (k.panen_kg ? ', panen ' + k.panen_kg + ' kg' : '') + (k.sampling ? ', sampling terakhir ' + k.sampling.bobot_g + ' g (' + lalu(k.sampling.hari_lalu) + ')' : '') + '.'));
+        c.appendChild(T('div', 'dmut', 'Tercatat: pakan ' + fh(k.pakan_kg) + ' kg, mati ' + fh(k.kematian) + ' ekor' + (k.panen_kg ? ', panen ' + fh(k.panen_kg) + ' kg' : '') + (k.sampling ? ', sampling terakhir ' + fh(k.sampling.bobot_g) + ' g (' + lalu(k.sampling.hari_lalu) + ')' : '') + '.'));
         var b = T('button', '', 'Daftarkan kolam ini'); b.style.cssText = BTN + ';background:var(--aqua,#0f766e);color:#fff;margin-top:8px'; b.onclick = function(){ formKolam(k.kolam); }; c.appendChild(b);
         ks.appendChild(c);
       });
@@ -105,14 +122,14 @@
       var chipAir = function(nm, a){
         var tone = '#ece8dc', col = '#334155';
         if(Array.isArray(a.penilaian)){ var ss = a.penilaian.map(function(p){ return p.status; }); var ok = ss.every(function(s){ return s === 'dalam rentang'; }); tone = ok ? '#dcefe3' : '#fbead6'; col = ok ? '#14532d' : '#92400e'; }
-        var c = T('span', '', nm + ': ' + a.parameter + ' ' + a.nilai + (a.satuan ? ' ' + a.satuan : '') + ' (' + lalu(a.hari_lalu) + ')'); c.style.cssText = 'display:inline-block;font-size:12.5px;border-radius:999px;padding:4px 10px;margin:0 6px 6px 0;background:' + tone + ';color:' + col; air.appendChild(c); nAir++;
+        var c = T('span', '', nm + ': ' + a.parameter + ' ' + fh(a.nilai) + (a.satuan ? ' ' + a.satuan : '') + ' (' + lalu(a.hari_lalu) + ')'); c.style.cssText = 'display:inline-block;font-size:12.5px;border-radius:999px;padding:4px 10px;margin:0 6px 6px 0;background:' + tone + ';color:' + col; air.appendChild(c); nAir++;
       };
       kond.forEach(function(k){ (k.kualitas_air_terakhir || []).forEach(function(a){ chipAir(k.kolam, a); }); });
       tak.forEach(function(k){ (k.air || []).forEach(function(a){ chipAir(k.kolam, a); }); });
       if(!nAir) air.appendChild(T('div', 'dmut', 'Belum ada catatan kualitas air.'));
       el.appendChild(air);
 
-      if(f) el.appendChild(tbl('Keuangan (' + d + ' hari)', ['Komponen', 'Nilai'], [['Pendapatan', rpf(f.pendapatan)], ['Total biaya', rpf(f.total_biaya)], ['Laba/Rugi', rpf(f.laba_rugi)], ['Perbandingan pendapatan/biaya (R/C)', f.RC_ratio == null ? '-' : f.RC_ratio], ['Biaya per kg panen', rpf(f.HPP_per_kg)]]));
+      if(f) el.appendChild(tbl('Keuangan (' + d + ' hari)', ['Komponen', 'Nilai'], [['Pendapatan', rpf(f.pendapatan)], ['Total biaya', rpf(f.total_biaya)], ['Laba/Rugi', rpf(f.laba_rugi)], ['Perbandingan pendapatan/biaya (R/C)', f.RC_ratio == null ? '-' : fh(f.RC_ratio)], ['Biaya per kg panen', rpf(f.HPP_per_kg)]]));
 
       var ak = sec('Aktivitas terbaru');
       (x.aktivitas || []).slice(0, 8).forEach(function(a){ var r = T('div', 'krow'); r.textContent = a.t + ' - ' + a.txt; ak.appendChild(r); });
@@ -162,9 +179,10 @@
   document.head.appendChild(stl);
   var NOTE_AI = 'Jawaban AI berupa perkiraan, bukan keputusan pasti. Untuk penyakit dan obat, tanyakan kepada penyuluh perikanan atau dokter ikan.';
   var SINGKAT = /^(Saya akan mencatat|Data berhasil disimpan|Data belum bisa dicatat|Baik|Gagal|Terjadi kesalahan|Permintaan|Koneksi|Layanan AI gagal|AI belum dikonfigurasi)/;
+  var SIBUK = /Layanan AI gagal \((?:503|429|500|504)\)|high demand|overloaded|UNAVAILABLE/i;
   var add0 = window.add;
   if(typeof add0 === 'function') window.add = function(t, cls){
-    var bot = /^b/.test(cls), d = add0(bot ? bersihkanRumus(t) : t, cls);
+    var bot = /^b/.test(cls); if(bot && SIBUK.test(String(t))) t = 'Layanan AI sedang sibuk. Coba kirim ulang dalam beberapa detik.'; var d = add0(bot ? bersihkanRumus(t) : t, cls);
     try{
       if(bot && d && String(t).length > 140 && !SINGKAT.test(String(t))){ var n = document.createElement('div'); n.className = 'ainote'; n.textContent = NOTE_AI; d.appendChild(n); }
     }catch(e){}
