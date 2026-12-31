@@ -15,6 +15,12 @@ if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catc
     var nol = !/[1-9]/.test(ip + dp);
     return ((n < 0 && !nol) ? '-' : '') + ip + (dp ? ',' + dp : '');
   }
+  /* hasil bulat tampil tanpa ",00"; hasil desimal tampil minimal 2 angka di belakang koma */
+  function fmtH(n, maks){
+    if(n === null || n === undefined || !isFinite(n)) return '-';
+    maks = (maks === undefined) ? 2 : maks;
+    return fmtId(n, maks, Number.isInteger(Number(n.toFixed(maks))) ? 0 : 2);
+  }
   var n6 = function(x){ return fmtId(x, 6, 0); };
 
   /* --- baca angka ketikan pengguna: terima koma maupun titik. "1.500" = seribu lima ratus, "1.5" dan "1,5" = satu koma lima --- */
@@ -35,7 +41,7 @@ if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catc
     var x = Number(s); if(!isFinite(x)) return NaN;
     return neg ? -x : x;
   }
-  window.numId = numId; window.fmtId = fmtId;
+  window.numId = numId; window.fmtId = fmtId; window.fmtH = fmtH;
   window.__setNum = function(el, v){ el.value = (typeof v === 'number' && isFinite(v) && Math.floor(v) !== v && el.type !== 'number') ? String(v).replace('.', ',') : String(v); };
 
   /* --- isian angka: jadi teks dengan papan angka desimal, agar koma diterima --- */
@@ -98,39 +104,39 @@ if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catc
     var in1 = a[0], in2 = a[1], in3 = a[2], res = 0, txt = '', w = [];
     switch(type){
       case 'abw': res = in1 / in2;
-        txt = '<b>ABW: ' + fmtId(res, 2) + ' Gram/Ekor</b><span class="sop-text">\u2139\uFE0F Berat rata-rata ikan. Gunakan angka ini untuk menentukan ukuran pakan (pellet).</span>'; break;
+        txt = '<b>ABW: ' + fmtH(res, 2) + ' Gram/Ekor</b><span class="sop-text">\u2139\uFE0F Berat rata-rata ikan. Gunakan angka ini untuk menentukan ukuran pakan (pellet).</span>'; break;
       case 'biomassa': res = (in1 * in2) / 1000;
-        txt = '<b>Total Biomassa: ' + fmtId(res, 2) + ' Kg</b><span class="sop-text">\u2696\uFE0F Berat total ikan di kolam. Penting untuk menghitung dosis obat dan pakan.</span>'; break;
+        txt = '<b>Total Biomassa: ' + fmtH(res, 2) + ' Kg</b><span class="sop-text">\u2696\uFE0F Berat total ikan di kolam. Penting untuk menghitung dosis obat dan pakan.</span>'; break;
       case 'pakan-h': res = (in1 * in2) / 100;
-        txt = '<b>Pakan Harian: ' + fmtId(res, 2) + ' Kg</b><span class="sop-text">\uD83C\uDF74 Berikan pakan secara bertahap (satiation) 2-3 kali sehari.</span>'; break;
+        txt = '<b>Pakan Harian: ' + fmtH(res, 2) + ' Kg</b><span class="sop-text">\uD83C\uDF74 Berikan pakan secara bertahap (satiation) 2-3 kali sehari.</span>'; break;
       case 'fcr': res = in1 / in2;
-        txt = '<b>FCR: ' + fmtId(res, 2) + '</b><span class="sop-text">\uD83D\uDCC9 ' + (res <= 1.2 ? 'Sangat Efisien!' : 'Evaluasi pemberian pakan Anda.') + ' (Semakin rendah semakin bagus).</span>'; break;
+        txt = '<b>FCR: ' + fmtH(res, 2) + '</b><span class="sop-text">\uD83D\uDCC9 ' + (res <= 1.2 ? 'Sangat Efisien!' : 'Evaluasi pemberian pakan Anda.') + ' (Semakin rendah semakin bagus).</span>'; break;
       case 'sr': res = (in1 / in2) * 100;
-        txt = '<b>Survival Rate: ' + fmtId(res, 1) + '%</b><span class="sop-text">\uD83D\uDC1F Tingkat kelangsungan hidup. Target ideal di atas 80%.</span>';
+        txt = '<b>Survival Rate: ' + fmtH(res, 2) + '%</b><span class="sop-text">\uD83D\uDC1F Tingkat kelangsungan hidup. Target ideal di atas 80%.</span>';
         if(res > 100) w.push('Hasil lebih dari 100%. Jumlah ikan hidup tidak mungkin melebihi jumlah tebar awal; periksa lagi angkanya.'); break;
       case 'adg': res = (in1 - in2) / in3;
-        txt = '<b>Laju Pertumbuhan: ' + fmtId(res, 2) + ' g/hari</b><span class="sop-text">\uD83D\uDCC8 Rata-rata penambahan berat harian selama ' + n6(in3) + ' hari.</span>';
+        txt = '<b>Laju Pertumbuhan: ' + fmtH(res, 2) + ' g/hari</b><span class="sop-text">\uD83D\uDCC8 Rata-rata penambahan berat harian selama ' + n6(in3) + ' hari.</span>';
         if(res < 0) w.push('Berat akhir lebih kecil dari berat awal, jadi ikan tidak bertambah berat. Periksa angka yang dimasukkan.');
         else {
-          if(res > ADG_MAKS) w.push('Pertumbuhan ' + fmtId(res, 2) + ' g/hari tampak tidak wajar (di atas ' + ADG_MAKS + ' g/hari). Periksa berat dan lama hari.');
+          if(res > ADG_MAKS) w.push('Pertumbuhan ' + fmtH(res, 2) + ' g/hari tampak tidak wajar (di atas ' + ADG_MAKS + ' g/hari). Periksa berat dan lama hari.');
           if(in3 < MIN_HARI) w.push('Lama pemeliharaan hanya ' + n6(in3) + ' hari (kurang dari ' + MIN_HARI + ' hari), hasil kurang dapat diandalkan.');
         } break;
       case 'sgr': res = (Math.log(in1) - Math.log(in2)) / in3 * 100;
-        txt = '<b>SGR: ' + fmtId(res, 2) + ' %/hari</b><span class="sop-text">\uD83D\uDCC8 Persentase pertambahan bobot per hari selama ' + n6(in3) + ' hari. Semakin tinggi, pertumbuhan semakin cepat.</span>'; break;
+        txt = '<b>SGR: ' + fmtH(res, 2) + ' %/hari</b><span class="sop-text">\uD83D\uDCC8 Persentase pertambahan bobot per hari selama ' + n6(in3) + ' hari. Semakin tinggi, pertumbuhan semakin cepat.</span>'; break;
       case 'vol': res = in1 * in2 * in3;
-        txt = '<b>Volume Air: ' + fmtId(res, 2) + ' m\u00B3 (' + fmtId(res * 1000, 3, 0) + ' Liter)</b><span class="sop-text">\uD83D\uDCA7 Gunakan volume Liter untuk menghitung dosis obat cair yang akurat.</span>'; break;
+        txt = '<b>Volume Air: ' + fmtH(res, 2) + ' m\u00B3 (' + fmtH(res * 1000, 3) + ' Liter)</b><span class="sop-text">\uD83D\uDCA7 Gunakan volume Liter untuk menghitung dosis obat cair yang akurat.</span>'; break;
       case 'ovaprim': res = in1 * in2;
-        txt = '<b>Dosis Hormon: ' + fmtId(res, 2) + ' ml</b><span class="sop-text">\uD83D\uDC89 Suntikkan pada bagian punggung (intramuskular) dengan kemiringan 45\u00B0.</span>'; break;
+        txt = '<b>Dosis Hormon: ' + fmtH(res, 2) + ' ml</b><span class="sop-text">\uD83D\uDC89 Suntikkan pada bagian punggung (intramuskular) dengan kemiringan 45\u00B0.</span>'; break;
       case 'fekun': res = in1 * in2;
-        txt = '<b>Total Fekunditas: ' + fmtId(res, 3, 0) + ' Butir</b><span class="sop-text">\uD83E\uDD5A Estimasi jumlah telur yang ada di dalam perut induk betina.</span>'; break;
+        txt = '<b>Total Fekunditas: ' + fmtH(res, 3) + ' Butir</b><span class="sop-text">\uD83E\uDD5A Estimasi jumlah telur yang ada di dalam perut induk betina.</span>'; break;
       case 'hr': res = (in1 / in2) * 100;
-        txt = '<b>Daya Tetas (HR): ' + fmtId(res, 1) + '%</b><span class="sop-text">\uD83D\uDC23 Persentase telur yang berhasil menjadi larva. Pastikan aerasi stabil.</span>';
+        txt = '<b>Daya Tetas (HR): ' + fmtH(res, 2) + '%</b><span class="sop-text">\uD83D\uDC23 Persentase telur yang berhasil menjadi larva. Pastikan aerasi stabil.</span>';
         if(res > 100) w.push('Hasil lebih dari 100%. Larva hidup tidak mungkin melebihi jumlah telur; periksa lagi angkanya.'); break;
       case 'fr': res = (in1 / in2) * 100;
-        txt = '<b>Fertilization Rate: ' + fmtId(res, 1) + '%</b><span class="sop-text">\uD83D\uDD2C Persentase telur yang berhasil dibuahi oleh sperma (warna bening).</span>';
+        txt = '<b>Fertilization Rate: ' + fmtH(res, 2) + '%</b><span class="sop-text">\uD83D\uDD2C Persentase telur yang berhasil dibuahi oleh sperma (warna bening).</span>';
         if(res > 100) w.push('Hasil lebih dari 100%. Telur terbuahi tidak mungkin melebihi total sampel; periksa lagi angkanya.'); break;
       case 'obat': res = (in1 * in2) / 1000;
-        txt = '<b>Kebutuhan Obat: ' + fmtId(res, 3) + ' ml/gram</b><span class="sop-text">\uD83D\uDC8A Larutkan obat ke dalam air terlebih dahulu sebelum ditebar merata.</span>'; break;
+        txt = '<b>Kebutuhan Obat: ' + fmtH(res, 3) + ' ml/gram</b><span class="sop-text">\uD83D\uDC8A Larutkan obat ke dalam air terlebih dahulu sebelum ditebar merata.</span>'; break;
       case 'wadah': {
         var luasCm2 = in1 * in2, faktorUkuran = Math.max(in3, 1) / 2;
         res = (luasCm2 * 50) / faktorUkuran;
@@ -149,14 +155,14 @@ if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catc
           default: densitas = 75; nI = 'Ikan';
         }
         res = in1 * densitas;
-        txt = '<b>Kapasitas Packing ' + nI + ': ' + fmtId(res, 3, 0) + ' Ekor</b><span class="sop-text">\uD83E\uDDCA SOP: Perbandingan Air:O2 = 1:3. Gunakan es batu untuk menahan suhu.</span>';
+        txt = '<b>Kapasitas Packing ' + nI + ': ' + fmtH(res, 3) + ' Ekor</b><span class="sop-text">\uD83E\uDDCA SOP: Perbandingan Air:O2 = 1:3. Gunakan es batu untuk menahan suhu.</span>';
         break; }
       case 'padat-induk': res = in1 * in2 * in3;
         txt = '<b>Maksimal Induk: ' + fmtId(res, 0) + ' Ekor</b><span class="sop-text">\uD83C\uDFE0 Luas kolam ' + n6(in1 * in2) + 'm\u00B2. Jangan terlalu padat agar induk tidak stres.</span>'; break;
       case 'jantan-stimulan': res = in1 * (in2 / 100);
         txt = '<b>Butuh Jantan: ' + fmtId(Math.ceil(res), 0) + ' Ekor</b><span class="sop-text">\uD83D\uDC1F Gunakan jantan stimulan untuk memicu hormon alami pada betina.</span>'; break;
       case 'pakan-induk': res = in1 * (in2 / 100);
-        txt = '<b>Pakan Harian: ' + fmtId(res, 2) + ' Kg</b><span class="sop-text">\uD83E\uDD69 Gunakan pakan berkualitas dengan protein >30% untuk mematangkan telur.</span>'; break;
+        txt = '<b>Pakan Harian: ' + fmtH(res, 2) + ' Kg</b><span class="sop-text">\uD83E\uDD69 Gunakan pakan berkualitas dengan protein >30% untuk mematangkan telur.</span>'; break;
       case 'pijah-ulang': {
         var bln = (parseInt(in1) + parseInt(in2)); if(bln > 12) bln -= 12;
         txt = '<b>Siap Pijah Lagi: Bulan ke-' + bln + '</b><span class="sop-text">\uD83D\uDCC5 Berikan waktu istirahat agar kualitas telur kembali maksimal.</span>';
@@ -167,7 +173,7 @@ if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catc
         txt = '<b>Jam Suntik: Pukul ' + jamS.toString().padStart(2, '0') + ':' + minS.toString().padStart(2, '0') + '</b><span class="sop-text">\uD83D\uDC89 Waktu Laten: ' + n6(in3) + ' jam. Suhu ideal air 27-30\u00B0C.</span>';
         break; }
       case 'prediksi-telur': res = in1 * in2;
-        txt = '<b>Estimasi Telur: ' + fmtId(res, 3, 0) + ' Butir</b><span class="sop-text">\uD83E\uDD5A Potensi hasil dari induk betina seberat ' + n6(in1) + ' Kg.</span>'; break;
+        txt = '<b>Estimasi Telur: ' + fmtH(res, 3) + ' Butir</b><span class="sop-text">\uD83E\uDD5A Potensi hasil dari induk betina seberat ' + n6(in1) + ' Kg.</span>'; break;
       case 'total-larva': res = in1 * (in2 / 100);
         txt = '<b>Estimasi Panen: ' + fmtId(Math.round(res), 0) + ' Larva</b><span class="sop-text">\uD83D\uDCC8 Hasil akhir setelah telur menetas (' + n6(in2) + '%). Siapkan wadah pendederan.</span>'; break;
     }
@@ -198,7 +204,7 @@ if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catc
       if(isNaN(cap)){ galat('Pilih ukuran benih terlebih dahulu.'); return; }
       var a2 = ambil([{}], ['p-luas']); if(!a2) return;
       var tot = cap * a2[0];
-      showRes('<b>' + fmtId(tot, 3, 0) + ' Ekor</b><span class="sop-text">Kapasitas tebar ideal (' + n6(cap) + ' ekor/m\u00B2 \u00D7 ' + n6(a2[0]) + ' m\u00B2).</span>');
+      showRes('<b>' + fmtH(tot, 3) + ' Ekor</b><span class="sop-text">Kapasitas tebar ideal (' + n6(cap) + ' ekor/m\u00B2 \u00D7 ' + n6(a2[0]) + ' m\u00B2).</span>');
       $('calc-res').removeAttribute('data-err'); return;
     }
     var vals;
@@ -237,9 +243,9 @@ if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catc
     box.innerHTML =
       '<div class="kv"><span>Estimasi omzet</span><b style="color:#1e40af">' + rp(omzet) + '</b></div>' +
       '<div class="kv"><span>Total pengeluaran</span><b style="color:#b91c1c">' + rp(biaya) + '</b></div>' +
-      '<div class="kv"><span>Hasil panen</span><b>' + fmtId(pop * bbt / 1000, 1, 0) + ' Kg</b></div>' +
+      '<div class="kv"><span>Hasil panen</span><b>' + fmtH(pop * bbt / 1000, 2) + ' Kg</b></div>' +
       '<div class="prof ' + (profit >= 0 ? 'p' : 'r') + '">' + (profit >= 0 ? 'PROFIT: ' : 'RUGI: ') + rp(Math.abs(profit)) +
-      '<div style="font-size:12px;font-weight:700;opacity:.9">Margin ' + fmtId(margin, 1) + '%</div></div>';
+      '<div style="font-size:12px;font-weight:700;opacity:.9">Margin ' + fmtH(margin, 2) + '%</div></div>';
     box.classList.remove('hidden'); box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   };
 
