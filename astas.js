@@ -1,7 +1,324 @@
 if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catch(function(){}); }
+/* ===== STABILISASI (Tahap A dan B): angka Indonesia, validasi isian, dosis, tampilan jawaban AI =====
+   Dimuat paling awal di astas.js agar pembungkus lain (tombol Simpan, suara) memakai fungsi yang sudah diperbaiki.
+   sff.html tidak diubah. Rumus kalkulator disalin persis; yang berubah hanya cara membaca isian, validasi, dan tampilan angka. */
+(function(){
+  var ADG_MAKS = 10, MIN_HARI = 7;
+
+  /* --- format angka Indonesia: ribuan titik, desimal koma --- */
+  function fmtId(n, maks, min){
+    if(n === null || n === undefined || !isFinite(n)) return '-';
+    maks = (maks === undefined) ? 2 : maks; min = (min === undefined) ? maks : min;
+    var s = Math.abs(n).toFixed(maks), p = s.split('.'), ip = p[0], dp = p[1] || '';
+    while(dp.length > min && dp.charAt(dp.length - 1) === '0') dp = dp.slice(0, -1);
+    ip = ip.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    var nol = !/[1-9]/.test(ip + dp);
+    return ((n < 0 && !nol) ? '-' : '') + ip + (dp ? ',' + dp : '');
+  }
+  var n6 = function(x){ return fmtId(x, 6, 0); };
+
+  /* --- baca angka ketikan pengguna: terima koma maupun titik. "1.500" = seribu lima ratus, "1.5" dan "1,5" = satu koma lima --- */
+  function numId(v){
+    var s = String(v === null || v === undefined ? '' : v).replace(/\s+/g, '');
+    if(s === '' || !/^[-+]?[\d.,]+$/.test(s)) return NaN;
+    var neg = s.charAt(0) === '-'; s = s.replace(/^[-+]/, '');
+    if(!/\d/.test(s)) return NaN;
+    var d = s.lastIndexOf('.'), k = s.lastIndexOf(',');
+    if(d >= 0 && k >= 0){ s = (k > d) ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, ''); }
+    else if(k >= 0){ s = (s.match(/,/g).length > 1) ? s.replace(/,/g, '') : s.replace(',', '.'); }
+    else if(d >= 0){
+      var parts = s.split('.');
+      var ribuan = parts.length > 2 ? parts.slice(1).every(function(x){ return x.length === 3; })
+        : (parts[1].length === 3 && parts[0].length >= 1 && parts[0].length <= 3 && parts[0] !== '0');
+      if(ribuan) s = parts.join(''); else if(parts.length > 2) return NaN;
+    }
+    var x = Number(s); if(!isFinite(x)) return NaN;
+    return neg ? -x : x;
+  }
+  window.numId = numId; window.fmtId = fmtId;
+  window.__setNum = function(el, v){ el.value = (typeof v === 'number' && isFinite(v) && Math.floor(v) !== v && el.type !== 'number') ? String(v).replace('.', ',') : String(v); };
+
+  /* --- isian angka: jadi teks dengan papan angka desimal, agar koma diterima --- */
+  function ubahInput(el){
+    if(el && el.tagName === 'INPUT' && el.type === 'number'){ el.type = 'text'; el.setAttribute('inputmode', 'decimal'); el.setAttribute('data-num', '1'); el.setAttribute('autocomplete', 'off'); el.removeAttribute('step'); }
+  }
+  function ubahSemua(root){ (root || document).querySelectorAll('input[type=number]').forEach(ubahInput); }
+  ubahSemua();
+  try{
+    new MutationObserver(function(ms){ ms.forEach(function(m){ m.addedNodes.forEach(function(n){
+      if(n.nodeType !== 1) return; if(n.tagName === 'INPUT') ubahInput(n); else ubahSemua(n);
+    }); }); }).observe(document.body, { childList: true, subtree: true });
+  }catch(e){}
+  document.addEventListener('input', function(e){
+    var el = e.target;
+    if(el && el.getAttribute && el.getAttribute('data-num')){ var v = el.value, n = v.replace(/[^\d.,\-]/g, ''); if(n !== v) el.value = n; }
+  }, true);
+  var openCalc0 = window.openCalc;
+  if(typeof openCalc0 === 'function') window.openCalc = function(){ var r = openCalc0.apply(this, arguments); ubahSemua($('calc-inputs')); return r; };
+  var addCuan0 = window.addCuanRow;
+  if(typeof addCuan0 === 'function') window.addCuanRow = function(){ var r = addCuan0.apply(this, arguments); ubahSemua($('cuan-extra-container')); return r; };
+
+  /* --- pesan kesalahan isian --- */
+  var Q1 = '\u00AB', Q2 = '\u00BB';
+  function labelOf(id){ var l = document.querySelector('label[for="' + id + '"]'); return l ? l.textContent.trim() : id; }
+  function periksa(v, raw, nm, sp){
+    sp = sp || {};
+    if(String(raw).trim() === '') return 'Kolom ' + Q1 + nm + Q2 + ' belum diisi.';
+    if(isNaN(v)) return 'Kolom ' + Q1 + nm + Q2 + ' harus berupa angka. Boleh memakai koma atau titik, contoh 2,5.';
+    if(v < 0) return 'Kolom ' + Q1 + nm + Q2 + ' tidak boleh negatif.';
+    if(sp.bagi && v === 0) return 'Kolom ' + Q1 + nm + Q2 + ' tidak boleh 0 karena menjadi pembagi.';
+    if(sp.pos && v <= 0) return 'Kolom ' + Q1 + nm + Q2 + ' harus lebih dari 0.';
+    if(sp.min !== undefined && v < sp.min) return 'Kolom ' + Q1 + nm + Q2 + ' minimal ' + n6(sp.min) + '.';
+    if(sp.max !== undefined && v > sp.max) return 'Kolom ' + Q1 + nm + Q2 + ' maksimal ' + n6(sp.max) + '.';
+    return '';
+  }
+  function galat(m){ showRes('<b>\u26A0\uFE0F Periksa isian</b><span class="sop-text">' + escapeHtml(m) + '</span>', 'red'); $('calc-res').setAttribute('data-err', '1'); }
+  function ambil(specs, ids){
+    ids.forEach(function(id){ var e = $(id); if(e) e.classList.remove('err'); });
+    var out = [];
+    for(var i = 0; i < specs.length; i++){
+      var el = $(ids[i]); if(!el){ out.push(NaN); continue; }
+      var v = numId(el.value), m = periksa(v, el.value, labelOf(ids[i]), specs[i]);
+      if(m){ el.classList.add('err'); try{ el.focus(); }catch(e){} galat(m); return null; }
+      out.push(v);
+    }
+    return out;
+  }
+
+  /* --- rumus kalkulator (disalin dari sff.html; tidak diubah) --- */
+  var SPEC = {
+    'abw': [{}, { bagi: 1 }], 'biomassa': [{}, {}], 'pakan-h': [{}, {}], 'fcr': [{}, { bagi: 1 }], 'sr': [{}, { bagi: 1 }],
+    'adg': [{}, {}, { bagi: 1 }], 'sgr': [{ pos: 1 }, { pos: 1 }, { pos: 1 }], 'vol': [{}, {}, {}], 'ovaprim': [{}, {}], 'fekun': [{}, {}],
+    'hr': [{}, { bagi: 1 }], 'wadah': [{}, {}, { bagi: 1 }], 'fr': [{}, { bagi: 1 }], 'obat': [{}, {}], 'padat-induk': [{}, {}, {}],
+    'jantan-stimulan': [{}, {}], 'pakan-induk': [{}, {}], 'pijah-ulang': [{ min: 1, max: 12 }, {}], 'jam-suntik': [{ min: 0, max: 23 }, { min: 0, max: 59 }, {}],
+    'prediksi-telur': [{}, {}], 'total-larva': [{}, {}]
+  };
+  var MERAH = 'color:#b91c1c;font-weight:800';
+  function hit(type, a){
+    var in1 = a[0], in2 = a[1], in3 = a[2], res = 0, txt = '', w = [];
+    switch(type){
+      case 'abw': res = in1 / in2;
+        txt = '<b>ABW: ' + fmtId(res, 2) + ' Gram/Ekor</b><span class="sop-text">\u2139\uFE0F Berat rata-rata ikan. Gunakan angka ini untuk menentukan ukuran pakan (pellet).</span>'; break;
+      case 'biomassa': res = (in1 * in2) / 1000;
+        txt = '<b>Total Biomassa: ' + fmtId(res, 2) + ' Kg</b><span class="sop-text">\u2696\uFE0F Berat total ikan di kolam. Penting untuk menghitung dosis obat dan pakan.</span>'; break;
+      case 'pakan-h': res = (in1 * in2) / 100;
+        txt = '<b>Pakan Harian: ' + fmtId(res, 2) + ' Kg</b><span class="sop-text">\uD83C\uDF74 Berikan pakan secara bertahap (satiation) 2-3 kali sehari.</span>'; break;
+      case 'fcr': res = in1 / in2;
+        txt = '<b>FCR: ' + fmtId(res, 2) + '</b><span class="sop-text">\uD83D\uDCC9 ' + (res <= 1.2 ? 'Sangat Efisien!' : 'Evaluasi pemberian pakan Anda.') + ' (Semakin rendah semakin bagus).</span>'; break;
+      case 'sr': res = (in1 / in2) * 100;
+        txt = '<b>Survival Rate: ' + fmtId(res, 1) + '%</b><span class="sop-text">\uD83D\uDC1F Tingkat kelangsungan hidup. Target ideal di atas 80%.</span>';
+        if(res > 100) w.push('Hasil lebih dari 100%. Jumlah ikan hidup tidak mungkin melebihi jumlah tebar awal; periksa lagi angkanya.'); break;
+      case 'adg': res = (in1 - in2) / in3;
+        txt = '<b>Laju Pertumbuhan: ' + fmtId(res, 2) + ' g/hari</b><span class="sop-text">\uD83D\uDCC8 Rata-rata penambahan berat harian selama ' + n6(in3) + ' hari.</span>';
+        if(res < 0) w.push('Berat akhir lebih kecil dari berat awal, jadi ikan tidak bertambah berat. Periksa angka yang dimasukkan.');
+        else {
+          if(res > ADG_MAKS) w.push('Pertumbuhan ' + fmtId(res, 2) + ' g/hari tampak tidak wajar (di atas ' + ADG_MAKS + ' g/hari). Periksa berat dan lama hari.');
+          if(in3 < MIN_HARI) w.push('Lama pemeliharaan hanya ' + n6(in3) + ' hari (kurang dari ' + MIN_HARI + ' hari), hasil kurang dapat diandalkan.');
+        } break;
+      case 'sgr': res = (Math.log(in1) - Math.log(in2)) / in3 * 100;
+        txt = '<b>SGR: ' + fmtId(res, 2) + ' %/hari</b><span class="sop-text">\uD83D\uDCC8 Persentase pertambahan bobot per hari selama ' + n6(in3) + ' hari. Semakin tinggi, pertumbuhan semakin cepat.</span>'; break;
+      case 'vol': res = in1 * in2 * in3;
+        txt = '<b>Volume Air: ' + fmtId(res, 2) + ' m\u00B3 (' + fmtId(res * 1000, 3, 0) + ' Liter)</b><span class="sop-text">\uD83D\uDCA7 Gunakan volume Liter untuk menghitung dosis obat cair yang akurat.</span>'; break;
+      case 'ovaprim': res = in1 * in2;
+        txt = '<b>Dosis Hormon: ' + fmtId(res, 2) + ' ml</b><span class="sop-text">\uD83D\uDC89 Suntikkan pada bagian punggung (intramuskular) dengan kemiringan 45\u00B0.</span>'; break;
+      case 'fekun': res = in1 * in2;
+        txt = '<b>Total Fekunditas: ' + fmtId(res, 3, 0) + ' Butir</b><span class="sop-text">\uD83E\uDD5A Estimasi jumlah telur yang ada di dalam perut induk betina.</span>'; break;
+      case 'hr': res = (in1 / in2) * 100;
+        txt = '<b>Daya Tetas (HR): ' + fmtId(res, 1) + '%</b><span class="sop-text">\uD83D\uDC23 Persentase telur yang berhasil menjadi larva. Pastikan aerasi stabil.</span>';
+        if(res > 100) w.push('Hasil lebih dari 100%. Larva hidup tidak mungkin melebihi jumlah telur; periksa lagi angkanya.'); break;
+      case 'fr': res = (in1 / in2) * 100;
+        txt = '<b>Fertilization Rate: ' + fmtId(res, 1) + '%</b><span class="sop-text">\uD83D\uDD2C Persentase telur yang berhasil dibuahi oleh sperma (warna bening).</span>';
+        if(res > 100) w.push('Hasil lebih dari 100%. Telur terbuahi tidak mungkin melebihi total sampel; periksa lagi angkanya.'); break;
+      case 'obat': res = (in1 * in2) / 1000;
+        txt = '<b>Kebutuhan Obat: ' + fmtId(res, 3) + ' ml/gram</b><span class="sop-text">\uD83D\uDC8A Larutkan obat ke dalam air terlebih dahulu sebelum ditebar merata.</span>'; break;
+      case 'wadah': {
+        var luasCm2 = in1 * in2, faktorUkuran = Math.max(in3, 1) / 2;
+        res = (luasCm2 * 50) / faktorUkuran;
+        txt = '<b>Kapasitas Wadah: ' + fmtId(Math.round(res), 0) + ' Ekor Larva</b><span class="sop-text">\uD83D\uDCE6 Dihitung dari luas permukaan (' + n6(luasCm2) + ' cm\u00B2) dan ukuran larva (\u00D8 ' + n6(in3) + 'mm). Jaga ketinggian air larva tetap dangkal (20-30cm).</span>';
+        break; }
+      case 'packing': {
+        var densitas = 0, nI = '';
+        switch(parseInt(in2)){
+          case 1: densitas = 150; nI = 'Lele'; break;
+          case 2: densitas = 100; nI = 'Nila'; break;
+          case 3: densitas = 75;  nI = 'Mas'; break;
+          case 4: densitas = 50;  nI = 'Gurame'; break;
+          case 5: densitas = 100; nI = 'Patin'; break;
+          case 6: densitas = 80;  nI = 'Bawal'; break;
+          case 7: densitas = 100; nI = 'Mujair'; break;
+          default: densitas = 75; nI = 'Ikan';
+        }
+        res = in1 * densitas;
+        txt = '<b>Kapasitas Packing ' + nI + ': ' + fmtId(res, 3, 0) + ' Ekor</b><span class="sop-text">\uD83E\uDDCA SOP: Perbandingan Air:O2 = 1:3. Gunakan es batu untuk menahan suhu.</span>';
+        break; }
+      case 'padat-induk': res = in1 * in2 * in3;
+        txt = '<b>Maksimal Induk: ' + fmtId(res, 0) + ' Ekor</b><span class="sop-text">\uD83C\uDFE0 Luas kolam ' + n6(in1 * in2) + 'm\u00B2. Jangan terlalu padat agar induk tidak stres.</span>'; break;
+      case 'jantan-stimulan': res = in1 * (in2 / 100);
+        txt = '<b>Butuh Jantan: ' + fmtId(Math.ceil(res), 0) + ' Ekor</b><span class="sop-text">\uD83D\uDC1F Gunakan jantan stimulan untuk memicu hormon alami pada betina.</span>'; break;
+      case 'pakan-induk': res = in1 * (in2 / 100);
+        txt = '<b>Pakan Harian: ' + fmtId(res, 2) + ' Kg</b><span class="sop-text">\uD83E\uDD69 Gunakan pakan berkualitas dengan protein >30% untuk mematangkan telur.</span>'; break;
+      case 'pijah-ulang': {
+        var bln = (parseInt(in1) + parseInt(in2)); if(bln > 12) bln -= 12;
+        txt = '<b>Siap Pijah Lagi: Bulan ke-' + bln + '</b><span class="sop-text">\uD83D\uDCC5 Berikan waktu istirahat agar kualitas telur kembali maksimal.</span>';
+        break; }
+      case 'jam-suntik': {
+        var tM = (in1 * 60 + in2) - (in3 * 60); if(tM < 0) tM += 1440;
+        var jamS = Math.floor(tM / 60), minS = tM % 60;
+        txt = '<b>Jam Suntik: Pukul ' + jamS.toString().padStart(2, '0') + ':' + minS.toString().padStart(2, '0') + '</b><span class="sop-text">\uD83D\uDC89 Waktu Laten: ' + n6(in3) + ' jam. Suhu ideal air 27-30\u00B0C.</span>';
+        break; }
+      case 'prediksi-telur': res = in1 * in2;
+        txt = '<b>Estimasi Telur: ' + fmtId(res, 3, 0) + ' Butir</b><span class="sop-text">\uD83E\uDD5A Potensi hasil dari induk betina seberat ' + n6(in1) + ' Kg.</span>'; break;
+      case 'total-larva': res = in1 * (in2 / 100);
+        txt = '<b>Estimasi Panen: ' + fmtId(Math.round(res), 0) + ' Larva</b><span class="sop-text">\uD83D\uDCC8 Hasil akhir setelah telur menetas (' + n6(in2) + '%). Siapkan wadah pendederan.</span>'; break;
+    }
+    return { txt: txt, warn: w, res: res };
+  }
+  window.__hitung = hit;
+  function denganPeringatan(r){ return r.txt + r.warn.map(function(x){ return '<span class="sop-text" style="' + MERAH + '">\u26A0\uFE0F ' + escapeHtml(x) + '</span>'; }).join(''); }
+  function tampil(r){ var b = $('calc-res'); showRes(denganPeringatan(r)); if(b) b.removeAttribute('data-err'); }
+
+  window.calculateNow = function(){
+    var type = currentType; if(!type) return;
+    if(type === 'air'){
+      var a1 = ambil([{}, { min: 0, max: 14 }, {}], ['in-suhu', 'in-ph', 'in-do']); if(!a1) return;
+      var s = a1[0], p = a1[1], d = a1[2], tips = [];
+      if(s < 25) tips.push('Suhu Rendah: Kurangi pakan, tambah aerasi.');
+      if(s > 32) tips.push('Suhu Tinggi: Tambah sirkulasi air baru.');
+      if(p < 6.5) tips.push('pH Asam: Tambahkan kapur dolomit.');
+      if(p > 8.5) tips.push('pH Basa: Ganti sebagian air atau tambah molase.');
+      if(d < 4) tips.push('DO Rendah (Kritis): Hidupkan aerator / kincir SEGERA!');
+      if(tips.length) showRes('<b>\u26A0\uFE0F Saran Tindakan</b><ul>' + tips.map(function(t){ return '<li>' + escapeHtml(t) + '</li>'; }).join('') + '</ul>', 'red');
+      else showRes('<b>\u2705 Kondisi Air Aman &amp; Optimal.</b>', 'green');
+      $('calc-res').removeAttribute('data-err'); return;
+    }
+    if(type === 'padat'){
+      var ik = $('p-ikan');
+      if(!ik.value || ik.selectedIndex === 0){ galat('Pilih jenis ikan terlebih dahulu.'); return; }
+      var cap = parseFloat($('p-size').value);
+      if(isNaN(cap)){ galat('Pilih ukuran benih terlebih dahulu.'); return; }
+      var a2 = ambil([{}], ['p-luas']); if(!a2) return;
+      var tot = cap * a2[0];
+      showRes('<b>' + fmtId(tot, 3, 0) + ' Ekor</b><span class="sop-text">Kapasitas tebar ideal (' + n6(cap) + ' ekor/m\u00B2 \u00D7 ' + n6(a2[0]) + ' m\u00B2).</span>');
+      $('calc-res').removeAttribute('data-err'); return;
+    }
+    var vals;
+    if(type === 'packing'){
+      var a3 = ambil([{}], ['in1']); if(!a3) return;
+      vals = [a3[0], parseFloat($('in2').value)];
+    } else {
+      var sp = SPEC[type]; if(!sp) return;
+      vals = ambil(sp, ['in1', 'in2', 'in3'].slice(0, sp.length)); if(!vals) return;
+    }
+    tampil(hit(type, vals));
+  };
+
+  /* --- Cuan --- */
+  window.hitungCuan = function(){
+    var box = $('res-cuan'), H = $('c-harga'), P = $('c-populasi'), B = $('c-bobot'), m = '', bad = null;
+    [[H, 'Harga jual per kg'], [P, 'Populasi hidup'], [B, 'Rata-rata berat panen']].forEach(function(x){
+      if(m) return; var e = periksa(numId(x[0].value), x[0].value, x[1], { pos: 1 }); if(e){ m = e; bad = x[0]; }
+    });
+    var cv = [].slice.call(document.querySelectorAll('.c-val'));
+    cv.forEach(function(i){
+      if(m || String(i.value).trim() === '') return;
+      var f = i.closest('.fld'), nm = f ? f.querySelector('label').textContent.trim() : 'Biaya', e = periksa(numId(i.value), i.value, nm, {});
+      if(e){ m = e; bad = i; }
+    });
+    [H, P, B].concat(cv).forEach(function(i){ i.classList.remove('err'); });
+    if(m){
+      bad.classList.add('err'); try{ bad.focus(); }catch(e){}
+      box.className = 'res red'; box.innerHTML = '<b>\u26A0\uFE0F Periksa isian</b><span class="sop-text">' + escapeHtml(m) + '</span>'; box.setAttribute('data-err', '1');
+      box.classList.remove('hidden'); box.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); return;
+    }
+    var harga = numId(H.value), pop = numId(P.value), bbt = numId(B.value), omzet = (pop * bbt / 1000) * harga, biaya = 0;
+    cv.forEach(function(i){ biaya += (String(i.value).trim() === '') ? 0 : numId(i.value); });
+    var profit = omzet - biaya, margin = omzet > 0 ? (profit / omzet * 100) : 0, rp = function(x){ return 'Rp ' + fmtId(Math.round(x), 0); };
+    box.removeAttribute('data-err'); box.className = 'res green';
+    box.innerHTML =
+      '<div class="kv"><span>Estimasi omzet</span><b style="color:#1e40af">' + rp(omzet) + '</b></div>' +
+      '<div class="kv"><span>Total pengeluaran</span><b style="color:#b91c1c">' + rp(biaya) + '</b></div>' +
+      '<div class="kv"><span>Hasil panen</span><b>' + fmtId(pop * bbt / 1000, 1, 0) + ' Kg</b></div>' +
+      '<div class="prof ' + (profit >= 0 ? 'p' : 'r') + '">' + (profit >= 0 ? 'PROFIT: ' : 'RUGI: ') + rp(Math.abs(profit)) +
+      '<div style="font-size:12px;font-weight:700;opacity:.9">Margin ' + fmtId(margin, 1) + '%</div></div>';
+    box.classList.remove('hidden'); box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  };
+
+  /* --- Pakan mandiri: isian dibaca dengan aturan yang sama, rumus asli tetap dipakai --- */
+  var pakan0 = window.prosesPakan;
+  if(typeof pakan0 === 'function') window.prosesPakan = function(){
+    var box = $('res-pakan-mandiri'), T = $('fp-target'), K = $('fp-total-kg'), vt = numId(T.value), vk = numId(K.value);
+    var m = periksa(vt, T.value, 'Target protein', { pos: 1, max: 100 }) || periksa(vk, K.value, 'Total produksi', { pos: 1 });
+    if(m){ box.innerHTML = '<div class="res red"><b>\u26A0\uFE0F Periksa isian</b><span class="sop-text">' + escapeHtml(m) + '</span></div>'; box.classList.remove('hidden'); return; }
+    var st = [T.value, K.value]; T.value = String(vt); K.value = String(vk);
+    try{ pakan0.apply(this, arguments); } finally { T.value = st[0]; K.value = st[1]; }
+  };
+
+  /* --- rumus mentah (LaTeX) jadi teks biasa --- */
+  function cmd(x){
+    var par = function(s){ return /^[\w.,\u00B2\u00B3]+$/.test(s) ? s : '(' + s + ')'; };
+    x = x.replace(/\\(?:text|mathrm|textbf|mathbf|operatorname)\s*\{([^{}]*)\}/g, '$1');
+    for(var i = 0; i < 4; i++) x = x.replace(/\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, function(m, a, b){ return par(a.trim()) + ' \u00F7 ' + par(b.trim()); });
+    return x.replace(/\\(?:left|right)\b/g, '')
+      .replace(/\\(?:times|cdot)\b/g, '\u00D7').replace(/\\div\b/g, '\u00F7').replace(/\\approx\b/g, '\u2248').replace(/\\(?:leq|le)\b/g, '\u2264').replace(/\\(?:geq|ge)\b/g, '\u2265')
+      .replace(/\\neq\b/g, '\u2260').replace(/\\pm\b/g, '\u00B1').replace(/\\sqrt\s*\{([^{}]*)\}/g, '\u221A($1)').replace(/\\(ln|log)\b/g, '$1').replace(/\\%/g, '%').replace(/\\_/g, '_')
+      .replace(/\\[,;:! ]/g, ' ').replace(/\\([{}])/g, '$1');
+  }
+  function mat(x){
+    x = cmd(x);
+    x = x.replace(/\^\{?2\}?/g, '\u00B2').replace(/\^\{?3\}?/g, '\u00B3').replace(/\^\{([^{}]*)\}/g, '^($1)').replace(/\^(\w)/g, '^$1')
+      .replace(/_\{([^{}]*)\}/g, '$1').replace(/_([A-Za-z0-9])/g, '$1');
+    return x.replace(/\{([^{}]*)\}/g, '$1').replace(/\s{2,}/g, ' ').trim();
+  }
+  function bersihkanRumus(s){
+    s = String(s === null || s === undefined ? '' : s);
+    if(s.indexOf('$') < 0 && s.indexOf('\\') < 0) return s;
+    s = s.replace(/\$\$([\s\S]*?)\$\$/g, function(m, a){ return mat(a); })
+         .replace(/\\\[([\s\S]*?)\\\]/g, function(m, a){ return mat(a); })
+         .replace(/\\\(([\s\S]*?)\\\)/g, function(m, a){ return mat(a); })
+         .replace(/\$([^$\n]{1,200}?)\$/g, function(m, a){ return /[\\^_{}=]/.test(a) ? mat(a) : m; });
+    return cmd(s);
+  }
+  window.bersihkanRumus = bersihkanRumus;
+
+  /* --- jawaban AI: markdown aman (tanpa bintang nyasar) + keterangan perkiraan --- */
+  var NOTE = '<div class="ai-note" style="margin-top:10px;padding-top:8px;border-top:1px dashed #cbd5e1;font-size:11.5px;color:#64748b;line-height:1.45;font-weight:500">\u2139\uFE0F Jawaban AI berupa perkiraan, bukan keputusan pasti. Untuk penyakit dan obat, tanyakan kepada penyuluh perikanan atau dokter ikan.</div>';
+  function inl(s){
+    s = s.replace(/\*\*([^*\n]+?)\*\*/g, '<b>$1</b>').replace(/__([^_\n]+?)__/g, '<b>$1</b>');
+    s = s.replace(/(^|[\s(])\*([^\s*][^*\n]*?)\*(?=[\s).,;:!?]|$)/g, '$1<i>$2</i>');
+    return s.replace(/\*\*/g, '').replace(/(^|\s)\*(?=\S)/g, '$1');
+  }
+  function mdAman(raw){
+    var t = escapeHtml(bersihkanRumus(String(raw === null || raw === undefined ? '' : raw)));
+    return t.split(/\r?\n/).map(function(ln){
+      var h = ln.match(/^\s*#{1,6}\s+(.*)$/); if(h) return '<b>' + inl(h[1]) + '</b>';
+      var b = ln.match(/^\s*[*\-\u2022]\s+(.*)$/); if(b) return '\u2022 ' + inl(b[1]);
+      return inl(ln);
+    }).join('<br>');
+  }
+  window.__mdAman = mdAman;
+  window.formatAiText = function(raw){ return mdAman(raw) + NOTE; };
+  window.stripForSpeech = function(raw){
+    return bersihkanRumus(String(raw || '')).replace(/(^|\n)\s*[-*\u2022]\s+/g, '$1').replace(/\*\*(.*?)\*\*/g, '$1').replace(/[\u2022#*_`]/g, '').replace(/\s*\n+\s*/g, '. ').replace(/\s+/g, ' ').trim();
+  };
+
+  /* --- keterangan pada Analisa Penyakit dan materi penyakit di Edukasi --- */
+  var CAT = 'font-size:11.5px;color:#64748b;line-height:1.45;font-weight:500;margin-top:10px;padding-top:8px;border-top:1px dashed #cbd5e1';
+  var TXT_PENYAKIT = '\u2139\uFE0F Ini panduan umum, bukan diagnosis pasti. Dosis dan penggunaan obat sebaiknya dikonfirmasi ke penyuluh perikanan atau dokter ikan.';
+  var pd0 = window.prosesDiagnosa;
+  if(typeof pd0 === 'function') window.prosesDiagnosa = function(){
+    var r = pd0.apply(this, arguments), box = $('res-diagnosa');
+    if(box && !box.classList.contains('hidden') && !box.querySelector('.ai-note')){ var n = document.createElement('div'); n.className = 'ai-note'; n.style.cssText = CAT; n.textContent = TXT_PENYAKIT; box.appendChild(n); }
+    return r;
+  };
+  [].slice.call(document.querySelectorAll('details.ac')).forEach(function(d){
+    var sm = d.querySelector('summary'), body = d.querySelector('.body');
+    if(sm && body && /penyakit/i.test(sm.textContent) && !body.querySelector('.ai-note')){ var n = document.createElement('div'); n.className = 'ai-note'; n.style.cssText = CAT; n.textContent = TXT_PENYAKIT; body.appendChild(n); }
+  });
+})();
+
 /* ===== SHIM: menggantikan google.script.run agar app bisa jalan di GitHub Pages ===== */
 (function(){
-  var EXEC_URL = 'https://script.google.com/macros/s/AKfycbxiywEW0OFsOvtyD_fTs-kB22wZXvBH8aCOkVWcZ7vLiyZsSZmq50rly4wGwc7POYgYUA/exec';
+  var EXEC_URL = 'PASTE_LINK_EXEC_DISINI';
   try{ if(!/^https:\/\/script\.google\.com\/.+\/exec$/.test(EXEC_URL)) EXEC_URL = localStorage.getItem('sff_exec') || ''; }catch(e){}
   if(!/^https:\/\/script\.google\.com\/.+\/exec$/.test(EXEC_URL)){
     EXEC_URL = (prompt('Tempel link aplikasi (berakhiran /exec):') || '').trim();
@@ -206,7 +523,7 @@ if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catc
       });
     });
     const fields = [...document.querySelectorAll('#calc-inputs .fld')]
-      .map(f => ({inp: f.querySelector('input[type=number]'), lab: N(f.querySelector('label').textContent)})).filter(f => f.inp);
+      .map(f => ({inp: f.querySelector('input[data-num],input[type=number]'), lab: N(f.querySelector('label').textContent)})).filter(f => f.inp);
     const tl = rest.toLowerCase(), re = /\d+(?:\.\d+)?/g, used = new Set(); let m, last = 0;
     while((m = re.exec(tl.replace(/(\d),(\d)/g,'$1.$2')))){
       const seg = N(tl.slice(last, m.index)).split(' '); last = m.index + m[0].length;
@@ -218,7 +535,7 @@ if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catc
       });
       if(!best) best = fields.find(f => !used.has(f));
       if(!best) break;
-      best.inp.value = parseFloat(m[0]); used.add(best);
+      window.__setNum(best.inp, parseFloat(m[0])); used.add(best);
     }
     const miss = [];
     sels.forEach(se => { if(se.selectedIndex === 0 && /^--/.test(se.options[0].text)) miss.push(se.closest('.fld').querySelector('label').textContent.toLowerCase()); });
@@ -278,7 +595,7 @@ if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catc
       fields.forEach(f => { if(!f.inp || used.has(f)) return; const sc = f.w.filter(w => seg.includes(w)).length; if(sc > bs){ bs = sc; best = f; } });
       if(!best) best = fields.find(f => f.inp && !used.has(f) && f.inp.value === '');
       if(!best) break;
-      best.inp.value = parseFloat(m[0]); used.add(best);
+      window.__setNum(best.inp, parseFloat(m[0])); used.add(best);
     }
   }
   function runCuan(raw, t){
@@ -390,7 +707,7 @@ if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catc
 
   /* ===== SIMPAN HASIL HITUNG SFF KE CATATAN ASTAS ===== */
   function catatMsg(k){
-    const v = [...document.querySelectorAll('#calc-inputs input')].map(i => parseFloat(i.value));
+    const v = [...document.querySelectorAll('#calc-inputs input')].map(i => window.numId(i.value));
     const id = (typeof currentType !== 'undefined') ? currentType : '', f = n => Math.round(n * 100) / 100;
     if(id === 'abw' && v[1]) return 'Sampling ' + k + ' bobot rata-rata ' + f(v[0] / v[1]) + ' gram';
     if(id === 'adg' || id === 'sgr') return 'Sampling ' + k + ' bobot rata-rata ' + v[0] + ' gram';
@@ -399,8 +716,8 @@ if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catc
     return '';
   }
   function cuanMsg(k){
-    const H = +$('c-harga').value, P = +$('c-populasi').value, B = +$('c-bobot').value, kg = P * B / 1000;
-    const v = [...document.querySelectorAll('.c-val')].map(i => +i.value || 0), out = [];
+    const nn = x => { const y = window.numId(x); return isFinite(y) ? y : 0; }, H = nn($('c-harga').value), P = nn($('c-populasi').value), B = nn($('c-bobot').value), kg = P * B / 1000;
+    const v = [...document.querySelectorAll('.c-val')].map(i => nn(i.value) || 0), out = [];
     if(P && B) out.push('Panen ' + k + ' ' + P + ' ekor total ' + (Math.round(kg * 100) / 100) + ' kilogram');
     if(H && kg) out.push('pendapatan ' + Math.round(kg * H) + ' rupiah dari penjualan panen ' + k);
     if(v[0]) out.push('biaya variabel ' + Math.round(v[0]) + ' rupiah untuk pakan ' + k);
@@ -426,8 +743,8 @@ if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catc
       const b = document.createElement('button'); b.type = 'button'; b.className = 'btn sm astas-save'; b.textContent = '💾 Simpan ke catatan ASTAS';
       b.onclick = () => saveToCatat('', false); box.appendChild(b);
     };
-    if(bc) window.calculateNow = function(){ bc.apply(this, arguments); const box = $('calc-res'); if(box && !box.classList.contains('hidden') && SAVABLE.indexOf(currentType) >= 0) mkBtn(box); };
-    if(bh) window.hitungCuan = function(){ bh.apply(this, arguments); const box = $('res-cuan'); if(box && !box.classList.contains('hidden')) mkBtn(box); };
+    if(bc) window.calculateNow = function(){ bc.apply(this, arguments); const box = $('calc-res'); if(box && !box.classList.contains('hidden') && !box.getAttribute('data-err') && SAVABLE.indexOf(currentType) >= 0) mkBtn(box); };
+    if(bh) window.hitungCuan = function(){ bh.apply(this, arguments); const box = $('res-cuan'); if(box && !box.classList.contains('hidden') && !box.getAttribute('data-err')) mkBtn(box); };
   })();
 
   /* ===== PANDUAN PERINTAH SUARA + NAMA APLIKASI ===== */
