@@ -39,6 +39,8 @@
     });
     return loginP;
   }
+  var BUSY = { chat: 'ASTAS sedang berpikir', analyzeImage: 'ASTAS sedang menganalisis foto', countFish: 'ASTAS sedang menghitung ikan' };
+  function busy(name, on){ if(!BUSY[name]) return; try{ document.dispatchEvent(new CustomEvent('astas-busy', { detail: { fn: name, on: on, text: BUSY[name] } })); }catch(e){} }
   var SAFE = { chat: 1, getStatus: 1, getDashboard: 1, getLifecycle: 1, getCounterStats: 1 };
   function isNet(e){ return /failed to fetch|networkerror|load failed|network request/i.test((e && e.message) || ''); }
   function friendly(m){ return /failed to fetch|networkerror|load failed|network request/i.test(m || '') ? 'Koneksi ke server terputus atau terlalu lama. Coba kirim ulang.' : m; }
@@ -58,11 +60,13 @@
       return function(){
         var args = Array.prototype.slice.call(arguments), ck = 'astas_c_' + name;
         if(CACHE[name]){ try{ var c = localStorage.getItem(ck); if(c && ok) ok(JSON.parse(c)); }catch(e){} }
+        busy(name, true);
         call(name, args).then(function(j){
+          busy(name, false);
           if(j.error) throw new Error(j.error);
           if(CACHE[name]){ try{ localStorage.setItem(ck, JSON.stringify(j.result)); }catch(e){} }
           if(ok) ok(j.result);
-        }).catch(function(e){ if(fail) fail({ message: friendly(e.message) }); });
+        }).catch(function(e){ busy(name, false); if(fail) fail({ message: friendly(e.message) }); });
       };
     } });
   }

@@ -101,7 +101,7 @@
         var c = T('div'); c.style.cssText = CARD;
         var h = T('div', 'pch'); h.appendChild(T('b', '', k.kolam)); h.appendChild(T('span', 'dmut', (k.spesies || '') + (k.hari_budidaya != null ? ' - hari ke-' + k.hari_budidaya : ''))); c.appendChild(h);
         var r = T('div'); r.style.cssText = 'display:flex;gap:8px;margin:6px 0';
-        r.appendChild(stat('Tingkat hidup (SR)', k.SR_persen, '%')); r.appendChild(stat('Tumbuh per hari', k.ADG_g_per_hari, ' g')); r.appendChild(stat('FCR', k.FCR, ''));
+        r.appendChild(stat('Tingkat hidup (SR)', k.SR_persen, '%')); r.appendChild(stat('Tumbuh per hari (ADG)', k.ADG_g_per_hari, ' g')); r.appendChild(stat('Konversi pakan (FCR)', k.FCR, ''));
         c.appendChild(r);
         var miss = []; if(k.SR_persen == null) miss.push('data tebar'); if(k.ADG_g_per_hari == null) miss.push('sampling bobot'); if(k.FCR == null) miss.push('pakan dan sampling');
         if(miss.length) c.appendChild(T('div', 'dmut', 'Belum bisa dihitung: lengkapi ' + miss.join(', ') + '.'));
@@ -182,7 +182,7 @@
   var SIBUK = /Layanan AI gagal \((?:503|429|500|504)\)|high demand|overloaded|UNAVAILABLE/i;
   var add0 = window.add;
   if(typeof add0 === 'function') window.add = function(t, cls){
-    var bot = /^b/.test(cls); if(bot && SIBUK.test(String(t))) t = 'Layanan AI sedang sibuk. Coba kirim ulang dalam beberapa detik.'; var d = add0(bot ? bersihkanRumus(t) : t, cls);
+    var bot = /^b/.test(cls); if(bot && SIBUK.test(String(t))) t = 'Layanan AI sedang sibuk. Coba kirim ulang dalam beberapa detik.'; if(bot) t = String(t).replace(/(^|[\s(])\*([^\s*][^*\n]*?)\*(?=[\s).,;:!?]|$)/g, '$1$2').replace(/^\s*\*\s+/gm, '\u2022 '); var d = add0(bot ? bersihkanRumus(t) : t, cls);
     try{
       if(bot && d && String(t).length > 140 && !SINGKAT.test(String(t))){ var n = document.createElement('div'); n.className = 'ainote'; n.textContent = NOTE_AI; d.appendChild(n); }
     }catch(e){}
@@ -190,6 +190,92 @@
   };
   var speak0 = window.speak;
   if(typeof speak0 === 'function') window.speak = function(t){ return speak0(bersihkanRumus(String(t === null || t === undefined ? '' : t))); };
+
+  /* ---------- Tahap C: tulisan "sedang berpikir", cadangan catatan ---------- */
+  try{ window.__run = run; }catch(e){}
+  var stt = document.createElement('style');
+  stt.textContent = '.think{display:flex;align-items:center;gap:8px;font-weight:600;color:var(--aqua,#0f766e)}' +
+    '.think i{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--aqua,#0f766e);margin-left:3px;animation:astasdot 1.2s infinite ease-in-out}' +
+    '.think i:nth-child(3){animation-delay:.2s}.think i:nth-child(4){animation-delay:.4s}' +
+    '@keyframes astasdot{0%,80%,100%{opacity:.2;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}';
+  document.head.appendChild(stt);
+  var jmlSibuk = 0, balonSibuk = null;
+  document.addEventListener('astas-busy', function(e){
+    var d = e.detail || {}; jmlSibuk = Math.max(0, jmlSibuk + (d.on ? 1 : -1));
+    var log = document.getElementById('log'); if(!log) return;
+    if(jmlSibuk > 0 && !balonSibuk){
+      balonSibuk = document.createElement('div'); balonSibuk.className = 'm b think'; balonSibuk.setAttribute('role', 'status');
+      balonSibuk.innerHTML = '<span></span><i></i><i></i><i></i>'; balonSibuk.firstChild.textContent = d.text || 'ASTAS sedang berpikir';
+      log.appendChild(balonSibuk); log.scrollTop = 1e9;
+    } else if(jmlSibuk === 0 && balonSibuk){ if(balonSibuk.parentNode) balonSibuk.parentNode.removeChild(balonSibuk); balonSibuk = null; }
+  });
+
+  // ZIP sederhana (tanpa kompresi) agar CSV banyak tabel bisa diunduh sekali klik
+  var CRC = (function(){ var t = [], c, n, k; for(n = 0; n < 256; n++){ c = n; for(k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  function crc32(b){ var c = 0xFFFFFFFF; for(var i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+  function buatZip(files){
+    var enc = new TextEncoder(), parts = [], central = [], offset = 0, now = new Date();
+    var dt = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1), dd = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+    var u16 = function(v){ return [v & 255, (v >> 8) & 255]; }, u32 = function(v){ return [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255]; };
+    files.forEach(function(f){
+      var nm = enc.encode(f.nama), data = enc.encode(f.isi), crc = crc32(data);
+      var lh = [0x50, 0x4B, 3, 4].concat(u16(20), u16(0x0800), u16(0), u16(dt), u16(dd), u32(crc), u32(data.length), u32(data.length), u16(nm.length), u16(0));
+      parts.push(new Uint8Array(lh), nm, data);
+      central.push({ nm: nm, crc: crc, len: data.length, off: offset });
+      offset += lh.length + nm.length + data.length;
+    });
+    var cdStart = offset, cdSize = 0;
+    central.forEach(function(c){
+      var h = [0x50, 0x4B, 1, 2].concat(u16(20), u16(20), u16(0x0800), u16(0), u16(dt), u16(dd), u32(c.crc), u32(c.len), u32(c.len), u16(c.nm.length), u16(0), u16(0), u16(0), u16(0), u32(0), u32(c.off));
+      parts.push(new Uint8Array(h), c.nm); cdSize += h.length + c.nm.length;
+    });
+    parts.push(new Uint8Array([0x50, 0x4B, 5, 6].concat(u16(0), u16(0), u16(central.length), u16(central.length), u32(cdSize), u32(cdStart), u16(0))));
+    return new Blob(parts, { type: 'application/zip' });
+  }
+  function csvTabel(t){
+    var q = function(v){ v = String(v === null || v === undefined ? '' : v); return /[;"\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    return '\uFEFF' + [t.kolom.map(q).join(';')].concat(t.baris.map(function(r){ return r.map(q).join(';'); })).join('\r\n');
+  }
+  window.__buatZip = buatZip; window.__csvTabel = csvTabel;
+  function unduh(nama, blob){
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nama; document.body.appendChild(a); a.click();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); if(a.parentNode) a.parentNode.removeChild(a); }, 4000);
+  }
+  function tglStr(){ var d = new Date(), p = function(n){ return (n < 10 ? '0' : '') + n; }; return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()); }
+  function dialogCadangan(){
+    var ov = T('div'); ov.style.cssText = 'position:fixed;inset:0;z-index:200;background:rgba(18,32,31,.55);display:flex;align-items:flex-end;justify-content:center;padding:12px';
+    var box = T('div'); box.style.cssText = 'background:#fff;color:#12201f;border-radius:18px;width:min(460px,100%);padding:18px;max-height:92vh;overflow:auto';
+    var B = 'display:block;width:100%;border:0;border-radius:12px;padding:13px;font:inherit;font-weight:700;cursor:pointer;margin-top:10px';
+    box.innerHTML = '<b style="font-size:17px">Cadangan catatan</b>' +
+      '<p style="margin:6px 0 4px;font-size:13px;color:#5c6b69;line-height:1.5">Mengunduh semua catatan akunmu: kolam, pakan, kematian, sampling, panen, kualitas air, keuangan, dan batch pembenihan. Percakapan dengan ASTAS tidak ikut.</p>' +
+      '<button id="cd-j" type="button" style="' + B + ';background:#0f766e;background:var(--aqua,#0f766e);color:#fff">Unduh cadangan (.json)</button>' +
+      '<div style="font-size:12px;color:#5c6b69;margin:4px 2px 0">Untuk disimpan sebagai arsip dan dipulihkan nanti.</div>' +
+      '<button id="cd-z" type="button" style="' + B + ';background:#e2e8f0;color:#334155">Unduh untuk Excel (.zip berisi CSV)</button>' +
+      '<div style="font-size:12px;color:#5c6b69;margin:4px 2px 0">Satu file CSV per tabel. Pemisah kolom titik koma, cocok untuk Excel berbahasa Indonesia.</div>' +
+      '<div id="cd-x" style="font-size:13px;font-weight:600;min-height:20px;margin-top:10px"></div>' +
+      '<button id="cd-c" type="button" style="' + B + ';background:none;color:#64748b;margin-top:0">Tutup</button>';
+    ov.appendChild(box); document.body.appendChild(ov);
+    var g = function(i){ return box.querySelector('#' + i); }, x = g('cd-x');
+    g('cd-c').onclick = function(){ document.body.removeChild(ov); };
+    ov.onclick = function(e){ if(e.target === ov) document.body.removeChild(ov); };
+    function ambil(fn){
+      x.style.color = '#0f766e'; x.textContent = 'Menyiapkan cadangan... (bisa beberapa detik)';
+      g('cd-j').disabled = g('cd-z').disabled = true;
+      window.__run('eksporCatatan').then(function(r){
+        g('cd-j').disabled = g('cd-z').disabled = false;
+        if(!r || !r.ok){ x.style.color = '#c2410c'; x.textContent = (r && r.text) || 'Gagal membuat cadangan.'; return; }
+        fn(r); x.style.color = '#0f766e'; x.textContent = 'Selesai. ' + r.total + ' baris catatan diunduh.';
+      }).catch(function(e){ g('cd-j').disabled = g('cd-z').disabled = false; x.style.color = '#c2410c'; x.textContent = (e && e.message) || 'Gagal membuat cadangan.'; });
+    }
+    g('cd-j').onclick = function(){ ambil(function(r){ unduh('cadangan-astas-' + tglStr() + '.json', new Blob([JSON.stringify(r, null, 1)], { type: 'application/json' })); }); };
+    g('cd-z').onclick = function(){ ambil(function(r){
+      var files = Object.keys(r.tabel).map(function(n){ return { nama: n + '.csv', isi: csvTabel(r.tabel[n]) }; });
+      files.push({ nama: 'BACA-SAYA.txt', isi: 'Cadangan catatan ASTAS\r\nDibuat: ' + r.dibuat + '\r\nAkun: ' + r.pengguna + '\r\nJumlah baris: ' + r.total + '\r\nSetiap file .csv adalah satu tabel. Pemisah kolom: titik koma (;).\r\n' });
+      unduh('cadangan-astas-' + tglStr() + '.zip', buatZip(files));
+    }); };
+  }
+  var navC = $('nav');
+  if(navC){ var cb = T('button', '', '\u2B07 Cadangan'); cb.onclick = dialogCadangan; navC.appendChild(cb); }
 
   /* ---------- Perintah suara tambahan di ASTAS Catat ---------- */
   var av0 = window.astasVoice;

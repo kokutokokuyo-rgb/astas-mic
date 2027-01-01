@@ -47,6 +47,6 @@ details.ac{border-radius:14px;box-shadow:none}details.ac summary{background:var(
 .fab{width:54px;height:54px;border-radius:16px;border:0;animation:none!important;box-shadow:0 8px 20px rgba(12,59,61,.24)}
 .fab svg{width:22px;height:22px}.fab span:last-child{font-size:7px;letter-spacing:.04em}
 .fab .ico{display:grid;place-items:center}
-.fab.ai{background:var(--pri)}.fab.lens{background:#26373a}.fab.dengar{background:#3f7d5a}#astas-fab{background:#b45309}
+.fab.ai{background:var(--pri)}.fab.lens{background:#26373a}.fab.dengar{background:#3f7d5a}#astas-fab{background:#9a3412}
 #astas-fab.on,.fab.dengar.speaking{animation:none!important}#astas-fab.on{background:#c2410c;box-shadow:0 0 0 5px rgba(194,65,12,.22)}
 #astas-box{border-color:var(--pri);border-radius:14px}

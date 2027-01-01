@@ -44,6 +44,18 @@ if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catc
   window.numId = numId; window.fmtId = fmtId; window.fmtH = fmtH;
   window.__setNum = function(el, v){ el.value = (typeof v === 'number' && isFinite(v) && Math.floor(v) !== v && el.type !== 'number') ? String(v).replace('.', ',') : String(v); };
 
+  /* --- kepanjangan singkatan pada teks bawaan (butir 14) --- */
+  try{
+    var NAMA = { abw: 'ABW (Average Body Weight)', fcr: 'FCR (Feed Conversion Ratio)', sr: 'SR (Survival Rate)', adg: 'ADG (Average Daily Gain / Pertumbuhan Harian)', sgr: 'SGR (Specific Growth Rate)', hr: 'HR (Hatching Rate)', fr: 'FR (Fertilization Rate)' };
+    CALCS.forEach(function(c){
+      if(NAMA[c.id]) c.nama = NAMA[c.id];
+      if(c.id === 'fcr') c.judul = 'Konversi Pakan (FCR, Feed Conversion Ratio)';
+      if(c.id === 'adg') c.judul = 'ADG (Average Daily Gain)';
+    });
+    Object.keys(DB_PENYAKIT).forEach(function(k){ DB_PENYAKIT[k].forEach(function(d){ if(/\bPK\b/.test(d.s) && d.s.indexOf('PK (') < 0) d.s = d.s.replace(/\bPK\b/, 'PK (kalium permanganat)'); }); });
+    [].slice.call(document.querySelectorAll('.it b')).forEach(function(b){ if(b.textContent.trim() === 'Oksigen (DO)') b.textContent = 'Oksigen terlarut (Dissolved Oxygen, DO)'; });
+  }catch(e){}
+
   /* --- isian angka: jadi teks dengan papan angka desimal, agar koma diterima --- */
   function ubahInput(el){
     if(el && el.tagName === 'INPUT' && el.type === 'number'){ el.type = 'text'; el.setAttribute('inputmode', 'decimal'); el.setAttribute('data-num', '1'); el.setAttribute('autocomplete', 'off'); el.removeAttribute('step'); }
@@ -324,7 +336,7 @@ if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catc
 
 /* ===== SHIM: menggantikan google.script.run agar app bisa jalan di GitHub Pages ===== */
 (function(){
-  var EXEC_URL = 'https://script.google.com/macros/s/AKfycbxiywEW0OFsOvtyD_fTs-kB22wZXvBH8aCOkVWcZ7vLiyZsSZmq50rly4wGwc7POYgYUA/exec';
+  var EXEC_URL = 'PASTE_LINK_EXEC_DISINI';
   try{ if(!/^https:\/\/script\.google\.com\/.+\/exec$/.test(EXEC_URL)) EXEC_URL = localStorage.getItem('sff_exec') || ''; }catch(e){}
   if(!/^https:\/\/script\.google\.com\/.+\/exec$/.test(EXEC_URL)){
     EXEC_URL = (prompt('Tempel link aplikasi (berakhiran /exec):') || '').trim();
@@ -358,11 +370,11 @@ if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catc
 /* ===== ASTAS ===== */
 (function(){
   var st = document.createElement('style'); st.textContent = `
-#astas-fab{background:#b45309;left:calc(12px + var(--sal));bottom:calc(var(--navh) + var(--sab) + 12px + var(--fab) + 10px);animation-delay:1.5s}
+#astas-fab{background:#9a3412;left:calc(12px + var(--sal));bottom:calc(var(--navh) + var(--sab) + 12px + var(--fab) + 10px);animation-delay:1.5s}
 #astas-fab.on{background:#dc2626;animation:astasring 1.2s ease-out infinite}
 @keyframes astasring{0%{box-shadow:0 0 0 0 rgba(220,38,38,.6)}100%{box-shadow:0 0 0 18px rgba(220,38,38,0)}}
 @media (orientation:landscape){#astas-fab{left:auto;right:calc(var(--fr) + var(--sar));bottom:calc(14px + var(--sab) + 3*(var(--fab) + 10px))}}
-#astas-box{position:fixed;z-index:95;top:calc(var(--hh) + 8px);left:12px;right:12px;max-width:520px;margin:0 auto;background:#fff;border:2px solid #b45309;border-radius:18px;padding:12px;box-shadow:0 10px 30px rgba(15,23,42,.3)}
+#astas-box{position:fixed;z-index:95;top:calc(var(--hh) + 8px);left:12px;right:12px;max-width:520px;margin:0 auto;background:#fff;border:2px solid #9a3412;border-radius:18px;padding:12px;box-shadow:0 10px 30px rgba(15,23,42,.3)}
 #astas-msg{font-size:13px;font-weight:700;color:#7c2d12;margin-bottom:8px;max-height:96px;overflow-y:auto}
 #astas-row{display:flex;gap:8px}
 #astas-row input{flex:1;min-width:0;border:2px solid var(--line);border-radius:12px;padding:10px 12px;font:inherit;font-size:16px;outline:none}
@@ -377,7 +389,7 @@ if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catc
   <div id="astas-msg">Ucapkan perintah, mis. "buka penyakit lele bintik putih" atau "hitung FCR pakan 50 panen 40".</div>
   <div id="astas-row">
     <input id="astas-in" type="text" placeholder="Ketik perintah..." enterkeyhint="send" onkeydown="if(event.key==='Enter')astasRun(this.value)">
-    <button style="background:#b45309" onclick="astasRun($('astas-in').value)" aria-label="Kirim">➤</button>
+    <button style="background:#9a3412" onclick="astasRun($('astas-in').value)" aria-label="Kirim">➤</button>
     <button style="background:#059669" onclick="astasListen()" aria-label="Bicara">🎙️</button>
     <button style="background:#64748b" onclick="astasClose()" aria-label="Tutup">✕</button>
   </div>
@@ -423,7 +435,13 @@ if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catc
     if(cur.trim()) out.push(cur.trim());
     return out;
   }
-  window.astasVoiceName = () => { const v = ('speechSynthesis' in window) ? pickVoice() : null; return v ? v.name + ' (' + v.lang + ')' : 'bawaan perangkat'; };
+  const namaBahasa = lang => {
+    let k = String(lang || '').toLowerCase().replace('_', '-').split('-')[0]; if(k === 'in') k = 'id';
+    const peta = { id: 'Indonesia', en: 'Inggris', ms: 'Melayu', jv: 'Jawa', su: 'Sunda', ar: 'Arab', zh: 'Mandarin', ja: 'Jepang', ko: 'Korea', de: 'Jerman', fr: 'Prancis', es: 'Spanyol', nl: 'Belanda', pt: 'Portugis', ru: 'Rusia', hi: 'Hindi', th: 'Thai' };
+    let n = peta[k]; try{ if(!n) n = new Intl.DisplayNames(['id'], { type: 'language' }).of(k); }catch(e){}
+    return 'Bahasa ' + (n || (k || 'bawaan perangkat')).replace(/^Bahasa /, '');
+  };
+  window.astasVoiceName = () => { const v = ('speechSynthesis' in window) ? pickVoice() : null; return v ? namaBahasa(v.lang) : 'bawaan perangkat'; };
   let gen = 0; window.__speaking = false;
   window.astasStop = function(){
     gen++; window.__speaking = false;
@@ -731,16 +749,56 @@ if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catc
     v.slice(2).forEach(x => { if(x) out.push('biaya variabel ' + Math.round(x) + ' rupiah operasional ' + k); });
     return out.length ? 'Catat sekaligus: ' + out.join('; ') : '';
   }
-  function saveToCatat(hint, byVoice){
-    let k = (hint || '').trim();
-    if(!k){ try{ k = localStorage.getItem('sff_kolam') || ''; }catch(e){} }
-    if(!k && byVoice){ say('Sebutkan nama kolamnya, misalnya: simpan ke catatan kolam 1.'); return; }
-    if(!hint && !byVoice){ k = (prompt('Nama kolam untuk catatan (mis. kolam 1):', k) || '').trim(); }
-    if(!k) return;
+  function kirimCatatan(k){
     try{ localStorage.setItem('sff_kolam', k); }catch(e){}
     const msg = $('sec-cuan').classList.contains('on') ? cuanMsg(k) : catatMsg(k);
     if(!msg){ status('Hasil ini dihitung otomatis oleh ASTAS dari catatan kolam, jadi yang disimpan adalah data mentahnya (pakan, kematian, sampling, panen).'); return; }
     catatSend(msg, N(msg));
+  }
+  function tampilPilihKolam(list, k0, fin){
+    const m = document.createElement('div'); m.className = 'modal'; m.style.zIndex = '310';
+    const tutup = v => { if(m.parentNode) m.parentNode.removeChild(m); fin(v); };
+    m.onclick = e => { if(e.target === m) tutup(null); };
+    const bt = 'display:flex;justify-content:space-between;align-items:center;width:100%;text-align:left;border:1px solid #e3dfd3;background:#fff;color:#12201f;border-radius:12px;padding:12px 14px;margin-bottom:8px;font:inherit;font-weight:700;font-size:14.5px;cursor:pointer';
+    m.innerHTML = '<div class="mbox" style="max-width:420px"><div class="mh"><span>SIMPAN KE KOLAM MANA?</span><button class="ibtn" type="button" aria-label="Tutup">\u2715</button></div><div class="mc" style="background:#fff"></div></div>';
+    const body = m.querySelector('.mc'); m.querySelector('.ibtn').onclick = () => tutup(null);
+    const info = document.createElement('div'); info.style.cssText = 'font-size:12.5px;color:#5c6b69;margin-bottom:10px'; info.textContent = 'Pilih kolam yang sudah terdaftar agar catatan tidak tercecer dengan nama berbeda.'; body.appendChild(info);
+    list.forEach(p => {
+      const b = document.createElement('button'); b.type = 'button'; b.style.cssText = bt + (p.nama === k0 ? ';border-color:#0f766e;box-shadow:0 0 0 2px rgba(15,118,110,.25)' : '');
+      const a = document.createElement('span'); a.textContent = p.nama; const c = document.createElement('small'); c.style.cssText = 'color:#5c6b69;font-weight:500'; c.textContent = p.spesies || '';
+      b.appendChild(a); b.appendChild(c); b.onclick = () => tutup(p.nama); body.appendChild(b);
+    });
+    const lain = document.createElement('button'); lain.type = 'button'; lain.style.cssText = bt + ';background:#f4f2ec;font-weight:600'; lain.textContent = 'Kolam lain (ketik nama)'; lain.onclick = () => tutup(undefined); body.appendChild(lain);
+    document.body.appendChild(m);
+  }
+  function pilihKolam(k0, done){
+    let selesai = false, tm = null;
+    const fin = v => { if(selesai) return; selesai = true; clearTimeout(tm); done(v); };
+    tm = setTimeout(() => fin(undefined), 7000); // bila daftar kolam tidak tersedia, pakai kotak isian biasa
+    catatLoad(f => {
+      try{
+        f.contentWindow.__run('daftarKolamSaya').then(r => {
+          if(selesai) return;
+          if(!r || !r.ok || !r.kolam || !r.kolam.length){ fin(undefined); return; }
+          clearTimeout(tm); tampilPilihKolam(r.kolam, k0, fin);
+        }).catch(() => fin(undefined));
+      }catch(e){ fin(undefined); }
+    });
+  }
+  function saveToCatat(hint, byVoice){
+    let k = (hint || '').trim();
+    if(!k){ try{ k = localStorage.getItem('sff_kolam') || ''; }catch(e){} }
+    if(!k && byVoice){ say('Sebutkan nama kolamnya, misalnya: simpan ke catatan kolam 1.'); return; }
+    if(!hint && !byVoice){
+      pilihKolam(k, v => {
+        if(v === null) return;
+        if(v === undefined) v = (prompt('Nama kolam untuk catatan (mis. kolam 1):', k) || '').trim();
+        if(v) kirimCatatan(v);
+      });
+      return;
+    }
+    if(!k) return;
+    kirimCatatan(k);
   }
   (function(){
     const bc = window.calculateNow, bh = window.hitungCuan, SAVABLE = ['abw','adg','sgr','pakan-h','air'];
@@ -1025,14 +1083,21 @@ if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catc
   var tc = document.querySelector('meta[name=theme-color]'); if(tc) tc.setAttribute('content', '#0c3b3d');
   var foot = document.querySelector('.foot'); if(foot) foot.style.display = 'none';
   var ab = document.createElement('div'); ab.className = 'modal hidden'; ab.id = 'astas-about';
+  var GLOS = '<details style="margin-top:12px;text-align:left"><summary style="cursor:pointer;font-weight:700;color:#312e81;font-size:13px">Arti singkatan</summary><div style="font-size:12px;line-height:1.75;color:#334155;margin-top:6px">' +
+    '<b>ABW</b> Average Body Weight (berat rata-rata ikan)<br><b>ADG</b> Average Daily Gain (pertambahan berat per hari)<br><b>BEP</b> Break Even Point (titik impas)<br><b>CGM</b> Corn Gluten Meal (gluten jagung)<br>' +
+    '<b>DO</b> Dissolved Oxygen (oksigen terlarut)<br><b>FCR</b> Feed Conversion Ratio (rasio konversi pakan)<br><b>FR</b> Fertilization Rate (tingkat pembuahan telur)<br><b>HPP</b> Harga Pokok Produksi<br>' +
+    '<b>HR</b> Hatching Rate (daya tetas telur)<br><b>MBM</b> Meat and Bone Meal (tepung daging dan tulang)<br><b>PK</b> kalium permanganat<br><b>ppm</b> part per million (bagian per sejuta, sama dengan mg/L)<br>' +
+    '<b>ppt</b> part per thousand (bagian per seribu, sama dengan g/L)<br><b>R/C</b> Revenue/Cost (pendapatan dibanding biaya)<br><b>ROI</b> Return on Investment (tingkat pengembalian modal)<br>' +
+    '<b>SBM</b> Soybean Meal (bungkil kedelai)<br><b>SGR</b> Specific Growth Rate (laju pertumbuhan spesifik)<br><b>SR</b> Survival Rate (tingkat kelangsungan hidup)</div></details>';
   ab.onclick = function(e){ if(e.target === ab) astasAbout(false); };
   ab.innerHTML = '<div class="mbox" style="max-width:420px"><div class="mh"><span>TENTANG APLIKASI</span><button class="ibtn" aria-label="Tutup" onclick="astasAbout(false)">\u2715</button></div>' +
     '<div class="mc" style="text-align:center"><div style="color:#0f5c5c;display:grid;place-items:center">' + svg('fish').replace('<svg ', '<svg style="width:46px;height:46px" ') + '</div>' +
     '<div style="font-family:Bricolage Grotesque,Inter,sans-serif;font-weight:800;font-size:19px;color:#12201f;margin:8px 0 2px">Smart Fish Farmer</div>' +
     '<div style="font-weight:700;color:#0f766e;margin-bottom:12px">with ASTAS</div>' +
-    '<div style="font-size:13px;color:#5c6b69;line-height:1.7">Aplikasi hitung, diagnosa, dan pencatatan budidaya ikan air tawar dengan asisten suara.<br><b style="color:#12201f">Developed by ECOSYSTEM FISHERY\u00AE</b><br>Agribisnis Perikanan Air Tawar \u00B7 SMKN 1 Plosoklaten Kediri<br>Versi uji coba \u00B7 \u00A9 2026</div>' +
+    '<div style="font-size:13px;color:#5c6b69;line-height:1.7">Aplikasi hitung, diagnosa, dan pencatatan budidaya ikan air tawar dengan asisten suara.<br><b style="color:#12201f">Developed by ECOSYSTEM FISHERY\u00AE</b><br>Agribisnis Perikanan Air Tawar \u00B7 SMKN 1 Plosoklaten Kediri<br>Versi 3.0.5 \u00B7 \u00A9 2026</div>' +
+    GLOS +
     '<div style="margin-top:12px;font-size:12px;color:#5c6b69;line-height:1.6">Suara yang dipakai: <b id="ab-voice" style="color:#12201f"></b><br><button type="button" style="margin-top:6px;border:1px solid #c7d2fe;background:#eef2ff;color:#312e81;border-radius:999px;padding:6px 14px;font-weight:700;font-size:12px" onclick="astasSpeak(\'Halo, saya ASTAS. Ini contoh suara saya.\',{ui:true})">Uji suara</button></div></div>' +
-    '<div class="mf"><button style="background:#0f5c5c" onclick="astasAbout(false);openTutorial()">PANDUAN</button><button style="background:#26373a" onclick="astasAbout(false);astasHelp(true)">SUARA</button><button style="background:#b45309" onclick="astasAbout(false);astasFb(true)">MASUKAN</button></div></div>';
+    '<div class="mf"><button style="background:#0f5c5c" onclick="astasAbout(false);openTutorial()">PANDUAN</button><button style="background:#26373a" onclick="astasAbout(false);astasHelp(true)">SUARA</button><button style="background:#9a3412" onclick="astasAbout(false);astasFb(true)">MASUKAN</button></div></div>';
   document.body.appendChild(ab);
   window.astasAbout = function(open){ if(open){ var av = document.getElementById('ab-voice'); if(av) av.textContent = window.astasVoiceName ? astasVoiceName() : 'bawaan perangkat'; } ab.classList.toggle('hidden', !open); };
 
@@ -1124,8 +1189,8 @@ if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catc
   var TEMA = {
     laut:     { n: 'Laut',     pri: '#0f5c5c', pri2: '#0f766e', soft: '#dff0ec', deep: '#0c3b3d', acc: '#e8a33d' },
     samudra:  { n: 'Samudra',  pri: '#1e4e8c', pri2: '#2563eb', soft: '#e0ebfb', deep: '#0f2a4d', acc: '#f2b134' },
-    daun:     { n: 'Daun',     pri: '#2f6b3a', pri2: '#3f8f4f', soft: '#e3f1e5', deep: '#173b21', acc: '#e0a82e' },
-    senja:    { n: 'Senja',    pri: '#9a4a1a', pri2: '#c2602a', soft: '#f8e7da', deep: '#4a2412', acc: '#f0b95b' },
+    daun:     { n: 'Daun',     pri: '#2f6b3a', pri2: '#388047', soft: '#e3f1e5', deep: '#173b21', acc: '#e0a82e' },
+    senja:    { n: 'Senja',    pri: '#9a4a1a', pri2: '#b25826', soft: '#f8e7da', deep: '#4a2412', acc: '#f0b95b' },
     kontras:  { n: 'Kontras',  pri: '#00403f', pri2: '#005a58', soft: '#d4ebe8', deep: '#000000', acc: '#ffd24a', bg: '#ffffff', line: '#222222', ink: '#000000', muted: '#222222' }
   };
   var DEF = { bg: '#f4f2ec', line: '#e3dfd3', ink: '#12201f', muted: '#5c6b69' };
@@ -1168,7 +1233,7 @@ if('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').catc
       row('Perintah suara', 'Daftar perintah yang bisa diucapkan', 'astasSet(false);astasHelp(true)') +
       row('Panduan penggunaan', '', 'astasSet(false);openTutorial()') +
       row('Kirim masukan', 'Saran atau masalah', 'astasSet(false);astasFb(true)') +
-      row('Tentang aplikasi', 'Versi dan pengembang', 'astasSet(false);astasAbout(true)') +
+      row('Tentang aplikasi', 'Versi 3.0.5 dan pengembang', 'astasSet(false);astasAbout(true)') +
       '<div style="font-weight:800;color:#312e81;margin:16px 0 10px;font-size:13px;letter-spacing:.06em">TEMA</div><div style="display:flex;flex-wrap:wrap;gap:12px">';
     Object.keys(TEMA).forEach(function(k){
       var t = TEMA[k], on = k === temaNow;
